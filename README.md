@@ -18,7 +18,7 @@ P-Chat is a real-time messaging project in development.
 
 ### Planned
 
-- User authentication and protected API access.
+- User authentication and pr4++otected API access.
 - One-to-one conversations and persistent message history.
 - Real-time messaging over WebSockets.
 - Responsive chat interface for desktop and mobile.
