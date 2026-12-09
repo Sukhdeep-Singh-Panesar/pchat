@@ -1,10 +1,11 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 
+import { ThemedArtwork } from "@/components/themed-artwork";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,10 +25,10 @@ function Field({ name, label, hint, error, type = "text", ...props }: FieldProps
   const password = type === "password";
   const description = error ?? hint;
   const descriptionId = `${name}-description`;
-  const VisibilityIcon = visible ? EyeOff : Eye;
+  const isPasswordHint = password && !error;
 
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-1.5 lg:gap-2">
       <Label htmlFor={name} className="leading-5">{label}</Label>
       <div className="relative">
         <Input
@@ -35,7 +36,7 @@ function Field({ name, label, hint, error, type = "text", ...props }: FieldProps
           id={name}
           name={name}
           type={password && visible ? "text" : type}
-          className={password ? "h-11 px-3 pr-12" : "h-11 px-3"}
+          className={`h-11 rounded-md px-3 text-sm/5.5 font-normal md:text-sm/5.5 ${password ? "pr-12" : ""}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={description ? descriptionId : undefined}
           required
@@ -45,17 +46,17 @@ function Field({ name, label, hint, error, type = "text", ...props }: FieldProps
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute inset-y-0 right-0 size-11"
+            className="absolute inset-y-0 right-0 h-11 w-12 rounded-md"
             aria-label={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
             aria-controls={name}
             onClick={() => setVisible(!visible)}
           >
-            <VisibilityIcon aria-hidden="true" className="size-5" />
+            {visible ? <EyeOff aria-hidden="true" className="size-6" /> : <ThemedArtwork path="/brand/eye" size={24} />}
           </Button>
         )}
       </div>
       {description && (
-        <p id={descriptionId} role={error ? "alert" : undefined} className={error ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+        <p id={descriptionId} role={error ? "alert" : undefined} className={`text-xs leading-[18px] ${error ? "text-destructive" : "text-muted-foreground"} ${name === "username" ? "mt-2 lg:mt-0" : ""} ${isPasswordHint ? "sr-only lg:not-sr-only" : ""}`}>
           {description}
         </p>
       )}
@@ -132,8 +133,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   return (
-    <Card className="w-full max-w-[400px] gap-6 overflow-visible rounded-none bg-transparent p-0 ring-0">
-      <div className="grid gap-4 lg:gap-2">
+    <Card className="w-full max-w-[400px] gap-5 lg:gap-6 overflow-visible rounded-none bg-transparent p-0 ring-0">
+      <div className="grid gap-5 lg:gap-2">
         <h1 className="text-[28px] leading-9 font-semibold">
           {register ? "Make yourself at home" : "Welcome back"}
         </h1>
@@ -146,47 +147,49 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </p>
         )}
       </div>
-      <form method="post" onSubmit={submit} aria-busy={pending} className="grid gap-5">
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <fieldset disabled={pending} className="grid min-w-0 gap-3.5 disabled:opacity-75">
-          {register && (
-            <>
-              <Field name="name" label="Full name" autoComplete="name" pattern={".*\\S.*"} placeholder="Jamie Davis" />
-              <Field
-                name="username"
-                label="Username"
-                autoComplete="username"
-                autoCapitalize="none"
-                spellCheck={false}
-                pattern="[A-Za-z0-9_]+"
-                title="Use letters, numbers, or underscores."
-                placeholder="jamiedavis"
-                hint="Use letters, numbers, or underscores."
-              />
-            </>
-          )}
-          <Field name="email" label="Email address" type="email" autoComplete={register ? "email" : "username"} placeholder="jamie.davis@gmail.com" />
-          <Field
-            name="password"
-            label="Password"
-            type="password"
-            autoComplete={register ? "new-password" : "current-password"}
-            minLength={register ? minimumPasswordLength : undefined}
-            hint={register ? `Use at least ${minimumPasswordLength} characters.` : undefined}
-            onChange={() => setConfirmationError("")}
-          />
-          {register && (
+      <form method="post" onSubmit={submit} aria-busy={pending} className={`grid ${register ? "gap-5 lg:gap-6" : "gap-[60px] lg:gap-[68px]"}`}>
+        <div className="grid min-w-0 gap-5">
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          <fieldset disabled={pending} className="grid min-w-0 gap-3.5 lg:gap-4 disabled:opacity-75">
+            {register && (
+              <>
+                <Field name="name" label="Display name" autoComplete="name" pattern={".*\\S.*"} placeholder="Jamie Davis" />
+                <Field
+                  name="username"
+                  label="Username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  pattern="[A-Za-z0-9_]+"
+                  title="Use letters, numbers, or underscores."
+                  placeholder="jamiedavis"
+                  hint="Use letters, numbers, or underscores."
+                />
+              </>
+            )}
+            <Field name="email" label="Email address" type="email" autoComplete={register ? "email" : "username"} placeholder="jamie.davis@gmail.com" />
             <Field
-              name="confirmation"
-              label="Confirm password"
+              name="password"
+              label="Password"
               type="password"
-              autoComplete="new-password"
-              error={confirmationError}
+              autoComplete={register ? "new-password" : "current-password"}
+              minLength={register ? minimumPasswordLength : undefined}
+              hint={register ? `Use at least ${minimumPasswordLength} characters.` : undefined}
               onChange={() => setConfirmationError("")}
             />
-          )}
-        </fieldset>
-        <Button type="submit" size="lg" disabled={pending} className="h-11 w-full">
+            {register && (
+              <Field
+                name="confirmation"
+                label="Confirm password"
+                type="password"
+                autoComplete="new-password"
+                error={confirmationError}
+                onChange={() => setConfirmationError("")}
+              />
+            )}
+          </fieldset>
+        </div>
+        <Button type="submit" size="lg" disabled={pending} className="h-11 w-full rounded-md border-0 px-4">
           {register ? (pending ? "Creating account…" : "Create account") : (pending ? "Signing in…" : "Sign in")}
         </Button>
       </form>
