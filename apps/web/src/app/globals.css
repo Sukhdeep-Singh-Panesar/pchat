@@ -27,6 +27,9 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-selected: var(--selected);
+  --color-outgoing: var(--outgoing);
+  --color-outgoing-foreground: var(--outgoing-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -50,6 +53,9 @@
   --border: #dce5df;
   --input: #ffffff;
   --ring: #047857;
+  --selected: #e0f2e9;
+  --outgoing: #047857;
+  --outgoing-foreground: #ffffff;
   --radius: 0.625rem;
   --card-foreground: var(--foreground);
   --popover: var(--card);
@@ -73,6 +79,7 @@
   --border: #2b3832;
   --input: #141e19;
   --ring: #34d399;
+  --selected: #234035;
 }
 
 @layer base {
