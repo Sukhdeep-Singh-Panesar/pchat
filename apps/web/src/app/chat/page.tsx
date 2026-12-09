@@ -1,48 +1,17 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-
+import { SessionUnavailable } from "@/components/session-unavailable";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { authClient } from "@/lib/auth-client";
+import { verifySession } from "@/lib/server-session";
 
-export default function ChatPage() {
-  const router = useRouter();
-  const { data: session, error: sessionError, isPending, isRefetching, refetch } = authClient.useSession();
-  const signingOut = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
+import { SignOutButton } from "./sign-out-button";
 
-  async function logout() {
-    if (signingOut.current) return;
-    signingOut.current = true;
-    setPending(true);
-    setLogoutError("");
-    let signedOut = false;
+export default async function ChatPage() {
+  const verification = await verifySession();
 
-    try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        setLogoutError("We couldn’t sign you out. Please try again.");
-        return;
-      }
-
-      router.replace("/login");
-      signedOut = true;
-    } catch {
-      setLogoutError("We couldn’t reach PChat. Check your connection and try again.");
-    } finally {
-      if (!signedOut) {
-        signingOut.current = false;
-        setPending(false);
-      }
-    }
-  }
+  if (verification.status === "unauthenticated") redirect("/login");
 
   return (
     <main className="mx-auto grid w-full max-w-lg gap-6 px-6 py-10">
@@ -56,24 +25,10 @@ export default function ChatPage() {
           <h1 className="text-xl font-semibold">Chat</h1>
         </CardHeader>
         <CardContent className="grid gap-4">
-          {isPending || isRefetching ? (
-            <p role="status" className="text-muted-foreground">Checking your session…</p>
-          ) : sessionError ? (
+          {verification.status === "unavailable" ? <SessionUnavailable /> : (
             <>
-              <Alert variant="destructive"><AlertDescription>We couldn’t verify your session.</AlertDescription></Alert>
-              <Button type="button" variant="outline" className="w-fit" onClick={() => void refetch()}>
-                Try again
-              </Button>
-            </>
-          ) : !session ? (
-            <p><Link href="/login" className="font-medium text-primary underline">Sign in</Link> to continue to chat.</p>
-          ) : (
-            <>
-              <p>Welcome, <strong className="break-words">{session.user.name}</strong>.</p>
-              {logoutError && <Alert variant="destructive"><AlertDescription>{logoutError}</AlertDescription></Alert>}
-              <Button type="button" variant="outline" className="w-fit" disabled={pending} onClick={logout}>
-                {pending ? "Signing out…" : "Sign out"}
-              </Button>
+              <p>Welcome, <strong className="break-words">{verification.name}</strong>.</p>
+              <SignOutButton />
             </>
           )}
         </CardContent>
