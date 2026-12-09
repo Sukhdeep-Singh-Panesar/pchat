@@ -19,6 +19,8 @@
     "test:cov": "npm test -- --coverage",
     "test:debug": "node --experimental-vm-modules --inspect-brk node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
+    "test:db:migrate": "node --require ./test/environment.cjs node_modules/prisma/build/index.js migrate deploy",
+    "test:serve": "node --require ./test/environment.cjs dist/main.js",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
