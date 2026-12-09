@@ -24,7 +24,6 @@ function Field({ name, label, hint, error, type = "text", ...props }: FieldProps
   const password = type === "password";
   const description = error ?? hint;
   const descriptionId = `${name}-description`;
-  const isPasswordHint = password && !error;
 
   return (
     <div className="grid gap-1.5 lg:gap-2">
@@ -55,7 +54,7 @@ function Field({ name, label, hint, error, type = "text", ...props }: FieldProps
         )}
       </div>
       {description && (
-        <p id={descriptionId} role={error ? "alert" : undefined} className={`text-xs leading-[18px] ${error ? "text-destructive" : "text-muted-foreground"} ${name === "username" ? "mt-2 lg:mt-0" : ""} ${isPasswordHint ? "sr-only lg:not-sr-only" : ""}`}>
+        <p id={descriptionId} role={error ? "alert" : undefined} className={`text-xs leading-[18px] ${error ? "text-destructive" : "text-muted-foreground"} ${name === "username" ? "mt-2 lg:mt-0" : ""}`}>
           {description}
         </p>
       )}
@@ -71,6 +70,14 @@ function authErrorMessage(code: string | undefined, register: boolean) {
       return "Check your email address and password and try again.";
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "An account already uses this email address. Sign in or try a different email.";
+    case "DISPLAY_NAME_REQUIRED":
+      return "Enter a display name.";
+    case "INVALID_USERNAME":
+      return "Use letters, numbers, or underscores for your username.";
+    case "USERNAME_TAKEN":
+      return "This username is taken. Choose another one.";
+    case "PASSWORD_TOO_SHORT":
+      return `Use at least ${minimumPasswordLength} characters for your password.`;
     case "FAILED_TO_CREATE_USER":
       return "We couldn’t create your account. Try a different username, or try again later.";
     default:
