@@ -15,7 +15,7 @@ const options = [
 // Only the browser can read the stored theme preference.
 const subscribe = () => () => {};
 
-export function ThemeToggle() {
+export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
   const current = mounted ? options.find((option) => option.value === theme) : undefined;
@@ -25,14 +25,14 @@ export function ThemeToggle() {
   return (
     <Button
       type="button"
-      variant="outline"
-      size="lg"
+      variant={compact ? "ghost" : "outline"}
+      size={compact ? "icon-lg" : "lg"}
       disabled={!mounted}
       aria-label={current ? `Theme: ${current.label}. Switch to ${next.label}` : "Theme"}
       onClick={() => setTheme(next.value)}
     >
       <Icon aria-hidden="true" />
-      {current?.label ?? "Theme"}
+      {!compact && (current?.label ?? "Theme")}
     </Button>
   );
 }
