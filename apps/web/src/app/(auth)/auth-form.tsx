@@ -2,7 +2,6 @@
 
 import { EyeOff } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 
 import { ThemedArtwork } from "@/components/themed-artwork";
@@ -83,7 +82,6 @@ function authErrorMessage(code: string | undefined, register: boolean) {
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const register = mode === "register";
-  const router = useRouter();
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -120,7 +118,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         return;
       }
 
-      router.replace("/chat");
+      window.location.replace("/chat");
       authenticated = true;
     } catch {
       setError("We couldn’t reach PChat. Check your connection and try again.");
