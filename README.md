@@ -22,3 +22,19 @@ P-Chat is a real-time messaging project in development.
 - One-to-one conversations and persistent message history.
 - Real-time messaging over WebSockets.
 - Responsive chat interface for desktop and mobile.
+
+## Authentication tests
+
+From the repository root, start the dedicated PostgreSQL test container:
+
+```sh
+docker compose -p pchat-tests -f docker-compose.test.yml up -d --wait
+npm --prefix apps/api run test:db:migrate
+npm --prefix apps/api run test:e2e
+npx --prefix apps/web playwright install chromium
+npm --prefix apps/web run test:e2e
+```
+
+The test container listens only on localhost port 55432 and uses temporary storage and test-only credentials. The API test bootstrap sets its own database URL before loading NestJS or Prisma. Both suites create uniquely named accounts, and the browser suite starts its own API and production web servers on ports 3201 and 3200. Its web build goes to `.next/e2e`. No development database URL or volume is used. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use a locally installed Chromium-compatible browser.
+
+Stop the test container with `docker compose -p pchat-tests -f docker-compose.test.yml stop`. Stopping it discards the temporary database. Start it and apply the existing migrations again for the next test run.
