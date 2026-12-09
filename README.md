@@ -1,24 +1,43 @@
-# P-Chat
+# PChat
 
-P-Chat is a real-time messaging project in development.
+PChat is a private messaging application and software engineering learning project. The landing page and authentication flow are implemented. One-to-one messaging is planned.
 
-## Project Architecture
+## Architecture
 
-- [`apps/web`](apps/web) is the Next.js frontend, with Tailwind CSS and a starter home page.
-- [`apps/api`](apps/api) is the NestJS backend, with HTTP endpoints for health and user records.
-- PostgreSQL stores user records. The API uses Prisma for database access, and the repository includes a `User` schema and an initial migration.
-- Docker Compose defines PostgreSQL and Redis services for local development. Redis is configured in Compose and has no application integration in the current source.
+- [Web frontend](apps/web) uses Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, and Geist typography.
+- [API](apps/api) uses NestJS and hosts the Better Auth endpoints under `/api/auth`. It also provides `GET /health`.
+- PostgreSQL stores users, accounts, sessions, and verification records. The API accesses PostgreSQL through Prisma.
+- Docker Compose provides PostgreSQL and Redis for local development. Redis is reserved for future work.
 
-## Current Development Status
+## Implemented
 
-### Implemented in source
+- **Public landing page** at `/` links to sign-in and registration. Its responsive product preview shows sample conversations exported from Figma.
+- **Authentication screens** at `/login` and `/register` use the existing Better Auth client to call the NestJS API. The forms support password visibility, loading and error states, and password confirmation on registration.
+- **Registration validation** requires a non-blank display name, a username containing only letters, numbers, or underscores, and a password of at least 12 characters. The API trims and lowercases usernames before storing them. PostgreSQL enforces username uniqueness. The password minimum applies to new registrations, so existing accounts can still sign in.
+- **Server-side session verification** forwards the incoming Better Auth session cookie from Next.js to the API’s `get-session` endpoint. Verification bypasses the session cookie cache and uses uncached requests. The frontend keeps session tokens out of client component props.
+- **Protected routes** redirect guests from `/chat` to `/login` and signed-in users from `/login` or `/register` to `/chat`. The current chat placeholder displays the verified user’s name and supports sign-out. When the API cannot verify a session, the guarded page shows a retry state.
+- **Responsive light and dark themes** use the Graphite & Emerald palette and support the system appearance setting.
+- **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication and protected routes. The API and browser end-to-end suites use an isolated PostgreSQL instance.
 
-- Next.js starter page and root layout.
-- API health endpoint (`GET /health`) and user endpoints for creating (`POST /users`) and listing (`GET /users`) records through Prisma.
+## Planned
 
-### Planned
+- User profiles and discovery.
+- Direct conversations and persistent message history.
+- Real-time text delivery through Socket.IO after successful message persistence.
+- A responsive chat workspace for reading and sending messages.
 
-- User authentication and protected API access.
-- One-to-one conversations and persistent message history.
-- Real-time messaging over WebSockets.
-- Responsive chat interface for desktop and mobile.
+## Authentication tests
+
+From the repository root, start the dedicated PostgreSQL test container:
+
+```sh
+docker compose -p pchat-tests -f docker-compose.test.yml up -d --wait
+npm --prefix apps/api run test:db:migrate
+npm --prefix apps/api run test:e2e
+npx --prefix apps/web playwright install chromium
+npm --prefix apps/web run test:e2e
+```
+
+The test container listens only on localhost port 55432 and uses temporary storage and test-only credentials. The API test bootstrap sets its own database URL before loading NestJS or Prisma. Both suites create uniquely named accounts, and the browser suite starts its own API and production web servers on ports 3201 and 3200. Its web build goes to `.next/e2e`. No development database URL or volume is used. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use a locally installed Chromium-compatible browser.
+
+Stop the test container with `docker compose -p pchat-tests -f docker-compose.test.yml stop`. Stopping it discards the temporary database. Start it and apply the existing migrations again for the next test run.
