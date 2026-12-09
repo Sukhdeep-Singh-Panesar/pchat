@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { AuthForm } from "../auth-form";
+import { AuthEntry } from "../auth-entry";
 
 export const metadata: Metadata = { title: "Sign in | PChat" };
 
 export default function LoginPage() {
-  return <AuthForm mode="login" />;
+  return <AuthEntry mode="login" />;
 }
