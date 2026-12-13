@@ -45,6 +45,51 @@ describe('Better Auth HTTP routes', () => {
     .post(`/api/auth/${path}`).set('Origin', origin);
   const getSession = () => request(app.getHttpServer()).get('/api/auth/get-session');
 
+  describe('GET /users/me', () => {
+    const getMe = () => request(app.getHttpServer()).get('/users/me');
+
+    it('returns only profile fields for the authenticated account, regardless of query parameters', async () => {
+      const first = registration();
+      const second = { ...registration(), name: 'Different User', image: 'https://example.com/avatar.png' };
+      const firstResponse = await post('sign-up/email').send(first).expect(200);
+      const secondResponse = await post('sign-up/email').send(second).expect(200);
+      const firstId: string = firstResponse.body.user.id;
+      const secondId: string = secondResponse.body.user.id;
+      expect(firstId).not.toBe(secondId);
+
+      await getMe().set('Cookie', sessionCookie(firstResponse.headers))
+        .query({ userId: secondId })
+        .expect(200, {
+          id: firstId,
+          name: first.name.trim(),
+          username: first.username.trim().toLowerCase(),
+          image: null,
+        });
+
+      await getMe().set('Cookie', sessionCookie(secondResponse.headers))
+        .query({ userId: firstId })
+        .expect(200, {
+          id: secondId,
+          name: second.name,
+          username: second.username.trim().toLowerCase(),
+          image: second.image,
+        });
+    });
+
+    it('rejects unauthenticated requests and invalid session cookies', async () => {
+      await getMe().expect(401);
+      await getMe().set('Cookie', 'better-auth.session_token=invalid').expect(401);
+    });
+
+    it('rejects a previously valid cookie after logout', async () => {
+      const response = await post('sign-up/email').send(registration()).expect(200);
+      const cookie = sessionCookie(response.headers);
+      await getMe().set('Cookie', cookie).expect(200);
+      await post('sign-out').set('Cookie', cookie).expect(200);
+      await getMe().set('Cookie', cookie).expect(401);
+    });
+  });
+
   it('registers a user, normalizes their name and username, and issues a session', async () => {
     const user = registration();
     const response = await post('sign-up/email').send(user).expect(200);
