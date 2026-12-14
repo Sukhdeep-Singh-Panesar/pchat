@@ -3,7 +3,12 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 
+import { Prisma } from '../generated/client';
 import { PrismaService } from '../prisma/prisma.service';
+
+import type { UpdateProfileDto } from './update-profile.dto';
+
+const profileFields = { id: true, name: true, username: true, image: true } as const;
 
 @Injectable()
 export class UsersService {
@@ -14,12 +19,7 @@ export class UsersService {
             where: {
                 id: userId,
             },
-            select: {
-                id: true,
-                name: true,
-                username: true,
-                image: true,
-            },
+            select: profileFields,
         });
 
         if (!user) {
@@ -27,5 +27,20 @@ export class UsersService {
         }
 
         return user;
+    }
+
+    async updateMe(userId: string, profile: UpdateProfileDto) {
+        try {
+            return await this.prisma.user.update({
+                where: { id: userId },
+                data: { name: profile.name },
+                select: profileFields,
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+                throw new NotFoundException('User not found');
+            }
+            throw error;
+        }
     }
 }

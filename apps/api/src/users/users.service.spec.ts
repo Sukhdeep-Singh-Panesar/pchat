@@ -2,19 +2,22 @@ import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { jest } from '@jest/globals';
 
+import { Prisma } from '../generated/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from './users.service';
 
 describe('UsersService', () => {
   const findUnique = jest.fn<() => Promise<{ id: string; name: string; username: string; image: string | null } | null>>();
+  const update = jest.fn<UsersService['updateMe']>();
   let service: UsersService;
 
   beforeEach(async () => {
     findUnique.mockReset();
+    update.mockReset();
     const module = await Test.createTestingModule({
       providers: [
         UsersService,
-        { provide: PrismaService, useValue: { user: { findUnique } } },
+        { provide: PrismaService, useValue: { user: { findUnique, update } } },
       ],
     }).compile();
     service = module.get(UsersService);
@@ -34,5 +37,30 @@ describe('UsersService', () => {
   it('throws a 404 exception when the user is missing', async () => {
     findUnique.mockResolvedValue(null);
     await expect(service.findMe('missing-user')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('updates only the display name and selects only profile fields', async () => {
+    const profile = { id: 'user-1', name: 'New Name', username: 'jamie', image: null };
+    update.mockResolvedValue(profile);
+    await expect(service.updateMe(profile.id, { name: profile.name })).resolves.toEqual(profile);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: profile.id },
+      data: { name: profile.name },
+      select: { id: true, name: true, username: true, image: true },
+    });
+  });
+
+  it('maps a missing update target to 404', async () => {
+    update.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Record not found', {
+      code: 'P2025', clientVersion: 'test',
+    }));
+    await expect(service.updateMe('missing-user', { name: 'New Name' }))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('propagates unexpected database errors', async () => {
+    const error = new Error('Database unavailable');
+    update.mockRejectedValue(error);
+    await expect(service.updateMe('user-1', { name: 'New Name' })).rejects.toBe(error);
   });
 });
