@@ -41,3 +41,17 @@ npm --prefix apps/web run test:e2e
 The test container listens only on localhost port 55432 and uses temporary storage and test-only credentials. The API test bootstrap sets its own database URL before loading NestJS or Prisma. Both suites create uniquely named accounts, and the browser suite starts its own API and production web servers on ports 3201 and 3200. Its web build goes to `.next/e2e`. No development database URL or volume is used. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to use a locally installed Chromium-compatible browser.
 
 Stop the test container with `docker compose -p pchat-tests -f docker-compose.test.yml stop`. Stopping it discards the temporary database. Start it and apply the existing migrations again for the next test run.
+
+### User Profile API
+
+| Method | Endpoint | Authentication | Description |
+| --- | --- | --- | --- |
+| GET | `/users/me` | Required | Retrieve the authenticated user's profile |
+
+The endpoint returns the user's ID, display name, username,
+and profile image. User identity is derived from the verified
+authentication session.
+
+Private credentials and email addresses are not exposed.
+
+Unauthenticated requests return HTTP 401.
