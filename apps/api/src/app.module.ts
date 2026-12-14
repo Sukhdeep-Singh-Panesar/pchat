@@ -16,6 +16,8 @@ import { PrismaService } from './prisma/prisma.service';
       inject: [PrismaService],
       useFactory: (prisma: PrismaService) => ({
         auth: createAuth(prisma),
+        // Use main.ts CORS configuration, which allows PATCH preflights.
+        disableTrustedOriginsCors: true,
       }),
     }),
   ],
