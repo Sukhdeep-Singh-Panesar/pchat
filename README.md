@@ -47,11 +47,19 @@ Stop the test container with `docker compose -p pchat-tests -f docker-compose.te
 | Method | Endpoint | Authentication | Description |
 | --- | --- | --- | --- |
 | GET | `/users/me` | Required | Retrieve the authenticated user's profile |
+| PATCH | `/users/me` | Required | Update the authenticated user's display name |
 
-The endpoint returns the user's ID, display name, username,
-and profile image. User identity is derived from the verified
+Both endpoints return the user's ID, display name, username,
+and profile image.
+
+Profile updates accept only the name property, which must
+contain 1–80 Unicode code points after trimming.
+
+The PATCH endpoint requires application/json and a trusted
+Origin matching the configured FRONTEND_URL.
+
+User identity is derived exclusively from the verified
 authentication session.
 
 Private credentials and email addresses are not exposed.
-
 Unauthenticated requests return HTTP 401.
