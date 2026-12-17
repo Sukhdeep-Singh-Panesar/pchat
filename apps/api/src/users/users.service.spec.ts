@@ -8,19 +8,33 @@ import { UsersService } from './users.service';
 
 describe('UsersService', () => {
   const findUnique = jest.fn<() => Promise<{ id: string; name: string; username: string; image: string | null } | null>>();
+  const findMany = jest.fn<UsersService['searchUsers']>();
   const update = jest.fn<UsersService['updateMe']>();
   let service: UsersService;
 
   beforeEach(async () => {
     findUnique.mockReset();
+    findMany.mockReset();
     update.mockReset();
     const module = await Test.createTestingModule({
       providers: [
         UsersService,
-        { provide: PrismaService, useValue: { user: { findUnique, update } } },
+        { provide: PrismaService, useValue: { user: { findUnique, findMany, update } } },
       ],
     }).compile();
     service = module.get(UsersService);
+  });
+
+  it('escapes ILIKE metacharacters and restricts discovery to public profiles of other users', async () => {
+    findMany.mockResolvedValue([]);
+    const match = { contains: 'a\\%\\_\\\\', mode: 'insensitive' };
+    await expect(service.searchUsers('caller', { q: 'a%_\\' })).resolves.toEqual([]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { id: { not: 'caller' }, OR: [{ username: match }, { name: match }] },
+      select: { id: true, name: true, username: true, image: true },
+      orderBy: { username: 'asc' },
+      take: 20,
+    });
   });
 
   it('selects only the current user profile fields', async () => {
