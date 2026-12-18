@@ -1,11 +1,17 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Patch, UnsupportedMediaTypeException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, Patch, Query, UnsupportedMediaTypeException } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { parseSearchUsers } from './search-users.dto';
 import { parseUpdateProfile } from './update-profile.dto';
 import { UsersService } from './users.service';
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Get('search')
+  searchUsers(@Session() session: UserSession, @Query() query: unknown) {
+    return this.usersService.searchUsers(session.user.id, parseSearchUsers(query));
+  }
 
   @Get('me')
   findMe(@Session() session: UserSession) {
