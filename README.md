@@ -21,7 +21,7 @@ PChat is a private messaging application and software engineering learning proje
 
 ## Planned
 
-- User profiles and discovery.
+- Frontend profile and user discovery screens.
 - Direct conversations and persistent message history.
 - Real-time text delivery through Socket.IO after successful message persistence.
 - A responsive chat workspace for reading and sending messages.
@@ -63,3 +63,20 @@ authentication session.
 
 Private credentials and email addresses are not exposed.
 Unauthenticated requests return HTTP 401.
+
+### User discovery API
+
+`GET /users/search?q=jam` requires a verified Better Auth session (401 otherwise).
+Supply exactly one `q` with 2–80 Unicode code points after trimming. Invalid
+queries return 400. URL-encode the value, including literal percent signs as `%25`.
+
+Search matches literal, case-insensitive substrings of usernames and display
+names. It excludes the caller and returns up to 20 profiles in ascending
+username order. Each contains only `id`, `name`, `username` and `image`.
+No matches return `[]`.
+
+Before production, rate-limit searches per authenticated user and per IP,
+return 429 for excess requests, and monitor for sustained account enumeration
+without recording search terms or cookies. The result cap alone cannot stop
+repeated searches. If substring scans become slow, measure query plans and
+evaluate PostgreSQL trigram indexes on both searchable fields.
