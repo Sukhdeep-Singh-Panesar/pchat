@@ -45,6 +45,69 @@ describe('Better Auth HTTP routes', () => {
     .post(`/api/auth/${path}`).set('Origin', origin);
   const getSession = () => request(app.getHttpServer()).get('/api/auth/get-session');
 
+  describe('GET /users/search', () => {
+    const key = randomUUID().replaceAll('-', '');
+    const search = () => request(app.getHttpServer()).get('/users/search');
+    let cookie: string;
+    const authenticated = () => search().set('Cookie', cookie);
+    const names = ["O'Neil " + key + '% _ \\end', key + '% X \\end', key + '% _ end'];
+    const profiles = Array.from({ length: 22 }, (_, index) => ({
+      id: randomUUID(),
+      username: 'group' + key + String(index).padStart(2, '0'),
+      name: names[index] ?? 'Member ' + key + 'X X end',
+      image: index === 0 ? 'https://example.com/avatar.png' : null,
+    }));
+
+    beforeAll(async () => {
+      const response = await post('sign-up/email').send({ ...registration(), name: 'Caller ' + key }).expect(200);
+      cookie = sessionCookie(response.headers);
+      await app.get(PrismaService).user.createMany({
+        data: profiles.map(profile => ({ ...profile, email: profile.id + '@example.com' })).reverse(),
+      });
+    });
+
+    it('matches partial usernames regardless of case and returns only public fields', async () => {
+      await authenticated().query({ q: '  OUP' + key.toUpperCase() + '01  ' }).expect(200, [profiles[1]]);
+    });
+
+    it('matches partial display names including apostrophes', async () => {
+      await authenticated().query({ q: "'nEiL " + key }).expect(200, [profiles[0]]);
+    });
+
+    it('excludes the caller even when their display name matches', async () => {
+      await authenticated().query({ q: 'Caller ' + key }).expect(200, []);
+    });
+
+    it('orders by username before limiting to 20 profiles', async () => {
+      await authenticated().query({ q: key }).expect(200, profiles.slice(0, 20));
+    });
+
+    it.each(['%', '% _', '% _ \\', '% _ \\end'])('matches literal %s', async (suffix) => {
+      const expected = profiles.filter(profile => profile.name.includes(key + suffix));
+      await authenticated().query({ q: key + suffix }).expect(200, expected);
+    });
+
+    it.each(['😀界', '😀'.repeat(80)])('accepts Unicode boundaries with no matches for %s', async (q) => {
+      await authenticated().query({ q }).expect(200, []);
+    });
+
+    it.each([
+      {}, { q: '' }, { q: '  ' }, { q: ' 😀 ' }, { q: '😀'.repeat(81) },
+      { q: ['ab', 'cd'] }, { q: 'ab', userId: 'other' }, { q: 'ab\0' },
+    ])('rejects invalid queries %j', async (query) => {
+      await authenticated().query(query).expect(400);
+    });
+
+    it('rejects anonymous, invalid and revoked sessions', async () => {
+      await search().query({ q: key }).expect(401);
+      await search().set('Cookie', 'better-auth.session_token=invalid').query({ q: key }).expect(401);
+      const response = await post('sign-up/email').send(registration()).expect(200);
+      const revoked = sessionCookie(response.headers);
+      await post('sign-out').set('Cookie', revoked).expect(200);
+      await search().set('Cookie', revoked).query({ q: key }).expect(401);
+    });
+  });
+
   describe('GET /users/me', () => {
     const getMe = () => request(app.getHttpServer()).get('/users/me');
 
