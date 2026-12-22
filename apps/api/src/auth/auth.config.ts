@@ -12,6 +12,8 @@ export function createAuth(prisma: PrismaService) {
         trustedOrigins: [
             process.env.FRONTEND_URL!,
         ],
+        disabledPaths: ['/update-user'],
+        session: { cookieCache: { enabled: false } },
         database: prismaAdapter(prisma, {
             provider: 'postgresql',
         }),

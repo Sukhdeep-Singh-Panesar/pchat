@@ -21,7 +21,7 @@ PChat is a private messaging application and software engineering learning proje
 
 ## Planned
 
-- User profiles and discovery.
+- Frontend profile and user discovery screens.
 - Direct conversations and persistent message history.
 - Real-time text delivery through Socket.IO after successful message persistence.
 - A responsive chat workspace for reading and sending messages.
@@ -47,11 +47,36 @@ Stop the test container with `docker compose -p pchat-tests -f docker-compose.te
 | Method | Endpoint | Authentication | Description |
 | --- | --- | --- | --- |
 | GET | `/users/me` | Required | Retrieve the authenticated user's profile |
+| PATCH | `/users/me` | Required | Update the authenticated user's display name |
 
-The endpoint returns the user's ID, display name, username,
-and profile image. User identity is derived from the verified
+Both endpoints return the user's ID, display name, username,
+and profile image.
+
+Profile updates accept only the name property, which must
+contain 1–80 Unicode code points after trimming.
+
+The PATCH endpoint requires application/json and a trusted
+Origin matching the configured FRONTEND_URL.
+
+User identity is derived exclusively from the verified
 authentication session.
 
 Private credentials and email addresses are not exposed.
-
 Unauthenticated requests return HTTP 401.
+
+### User discovery API
+
+`GET /users/search?q=jam` requires a verified Better Auth session (401 otherwise).
+Supply exactly one `q` with 2–80 Unicode code points after trimming. Invalid
+queries return 400. URL-encode the value, including literal percent signs as `%25`.
+
+Search matches literal, case-insensitive substrings of usernames and display
+names. It excludes the caller and returns up to 20 profiles in ascending
+username order. Each contains only `id`, `name`, `username` and `image`.
+No matches return `[]`.
+
+Before production, rate-limit searches per authenticated user and per IP,
+return 429 for excess requests, and monitor for sustained account enumeration
+without recording search terms or cookies. The result cap alone cannot stop
+repeated searches. If substring scans become slow, measure query plans and
+evaluate PostgreSQL trigram indexes on both searchable fields.
