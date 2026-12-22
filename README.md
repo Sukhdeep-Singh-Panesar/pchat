@@ -80,3 +80,15 @@ return 429 for excess requests, and monitor for sustained account enumeration
 without recording search terms or cookies. The result cap alone cannot stop
 repeated searches. If substring scans become slow, measure query plans and
 evaluate PostgreSQL trigram indexes on both searchable fields.
+
+### Conversation database foundation
+
+Each conversation has a unique `directKey`. Memberships join conversations to
+users. The composite primary key prevents duplicate memberships, the index on
+`userId` supports user-based lookups, and deleting either parent removes its
+membership rows.
+
+The future conversation service must require exactly two distinct participants,
+construct a canonical `directKey` from their IDs, authorize access by membership,
+and create the conversation and both memberships atomically in a transaction.
+The database constraints enforce key uniqueness and valid references.
