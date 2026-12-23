@@ -1,3 +1,4 @@
+import { ConversationsModule } from './conversations/conversations.module';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -11,6 +12,7 @@ import { PrismaService } from './prisma/prisma.service';
   imports: [
     PrismaModule,
     UsersModule,
+    ConversationsModule,
     AuthModule.forRootAsync({
       imports: [PrismaModule],
       inject: [PrismaService],
