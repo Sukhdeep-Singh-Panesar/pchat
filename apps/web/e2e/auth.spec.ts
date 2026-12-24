@@ -36,16 +36,17 @@ test("registers, checks protected routes, rejects revoked sessions, and signs in
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
   const cookie = (await context.cookies()).find(({ name }) => name === "better-auth.session_token");
   if (!cookie) throw new Error("Expected an authentication cookie after registration");
 
   await page.reload();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
   for (const route of ["/login", "/register"]) {
     await page.goto(route);
     await expect(page).toHaveURL("/chat");
   }
+  await page.getByLabel(`Account for ${name}`).filter({ visible: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
   await page.goto("/chat");
@@ -67,7 +68,8 @@ test("registers, checks protected routes, rejects revoked sessions, and signs in
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
+  await page.getByLabel(`Account for ${name}`).filter({ visible: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
 });
