@@ -1,0 +1,217 @@
+.workspace {
+  display: flex;
+  block-size: 100dvh;
+  min-inline-size: 0;
+  overflow: hidden;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.rail, .tabletNav, .paneSearchIcon {
+  display: none;
+}
+
+.sidebar {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+  flex-direction: column;
+  background: var(--card);
+  --chat-row-height: 84px;
+  --chat-row-gap: 12px;
+  --chat-row-padding: 0px;
+  --chat-avatar-size: 48px;
+  --chat-search-padding: 44px;
+}
+
+.compactHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  block-size: calc(80px + env(safe-area-inset-top));
+  padding: calc(16px + env(safe-area-inset-top)) 16px 0;
+}
+
+.sidebarBody {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 16px 24px;
+}
+
+.messagesHeading {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+}
+
+.conversationScroll {
+  flex: 1;
+  min-block-size: 0;
+  max-block-size: 504px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.conversationList {
+  display: grid;
+}
+
+.sidebarFooter, .main {
+  display: none;
+}
+
+.mobileNav {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  padding: 8px 16px calc(19px + env(safe-area-inset-bottom));
+}
+
+.workspace:has([data-chat-detail]) .main {
+  display: flex;
+}
+
+.workspace:has([data-chat-detail]) .sidebar {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .sidebarBody {
+    padding-inline: 48px;
+  }
+
+  .workspace:has([data-chat-detail]) .sidebar {
+    display: flex;
+    inline-size: 280px;
+  }
+
+  .workspace:has([data-chat-detail]) .tabletNav {
+    display: flex;
+    flex: none;
+    gap: 16px;
+    padding-inline: 16px;
+  }
+
+  .workspace:has([data-chat-detail]) :is(.compactHeader, .mobileNav, .listSearchIcon) {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .rail {
+    display: flex;
+    inline-size: 72px;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    border-right: 1px solid var(--border);
+    padding-block: 24px 20px;
+  }
+
+  .sidebar, .workspace:has([data-chat-detail]) .sidebar {
+    display: flex;
+    inline-size: 336px;
+  }
+
+  .main {
+    display: flex;
+  }
+
+  .workspace :is(.compactHeader, .mobileNav, .listSearchIcon),
+  .workspace:has([data-chat-detail]) .tabletNav {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .workspace:has([data-chat-detail]) .sidebar {
+    flex: none;
+    border-right: 1px solid var(--border);
+    background: var(--background);
+    --chat-row-height: 80px;
+    --chat-row-gap: 8px;
+    --chat-row-padding: 12px;
+    --chat-avatar-size: 40px;
+    --chat-search-padding: 42px;
+  }
+
+  .workspace:has([data-chat-detail]) .sidebarBody {
+    padding: 28px 16px 0;
+  }
+
+  .workspace:has([data-chat-detail]) .messagesHeading {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .workspace:has([data-chat-detail]) .conversationList {
+    gap: 4px;
+  }
+
+  .workspace:has([data-chat-detail]) .conversationScroll {
+    max-block-size: none;
+  }
+
+  .workspace:has([data-chat-detail]) .paneSearchIcon {
+    display: block;
+  }
+
+  .workspace:has([data-chat-detail]) .sidebarFooter {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block-end: 40px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sidebar {
+    flex: none;
+    border-right: 1px solid var(--border);
+    background: var(--background);
+    --chat-row-height: 80px;
+    --chat-row-gap: 8px;
+    --chat-row-padding: 12px;
+    --chat-avatar-size: 40px;
+    --chat-search-padding: 42px;
+  }
+
+  .sidebarBody {
+    padding: 28px 16px 0;
+  }
+
+  .messagesHeading {
+    font-size: 20px;
+    line-height: 28px;
+  }
+
+  .conversationList {
+    gap: 4px;
+  }
+
+  .conversationScroll {
+    max-block-size: none;
+  }
+
+  .paneSearchIcon {
+    display: block;
+  }
+
+  .sidebarFooter, .workspace:has([data-chat-detail]) .sidebarFooter {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block-end: 20px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
