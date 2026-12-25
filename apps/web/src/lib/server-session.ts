@@ -1,23 +1,18 @@
 import "server-only";
 
-import { headers } from "next/headers";
+import { incomingSessionCookie, serverApiOrigin } from "./api/server-context";
 
 type SessionVerification =
   | { status: "authenticated"; name: string }
   | { status: "unauthenticated" }
   | { status: "unavailable" };
 
-// Forward the original signed cookie value without sending unrelated frontend cookies.
-const sessionCookie = /^(?:__Secure-)?better-auth\.session_token=[^;]+$/;
-
 export async function verifySession(): Promise<SessionVerification> {
-  const incoming = (await headers()).get("cookie");
-  const cookie = incoming?.split(";").map((part) => part.trim())
-    .filter((part) => sessionCookie.test(part)).join("; ");
+  const cookie = await incomingSessionCookie();
 
   if (!cookie) return { status: "unauthenticated" };
 
-  const apiUrl = process.env.AUTH_API_URL ?? process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = serverApiOrigin();
   if (!apiUrl) return { status: "unavailable" };
 
   try {
