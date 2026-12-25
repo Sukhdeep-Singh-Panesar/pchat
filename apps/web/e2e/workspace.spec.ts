@@ -60,7 +60,7 @@ test("renders responsive list and detail views in both themes", async ({ page },
     if (theme === "dark") await expect(html).toHaveClass(/\bdark\b/);
     else await expect(html).toHaveClass(/\blight\b/);
 
-    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844]]) {
+    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844], [320, 700]]) {
       await page.setViewportSize({ width, height });
       await expect(sidebar).toBeVisible();
       if (width >= 1024) {
@@ -78,7 +78,7 @@ test("renders responsive list and detail views in both themes", async ({ page },
       await expect(page).toHaveURL("/chat/demo-maya-chen");
       await expect(detail.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
       if (width === 768) await expect(sidebar).toHaveCSS("width", "280px");
-      if (width === 390) await expect(sidebar).toBeHidden();
+      if (width < 768) await expect(sidebar).toBeHidden();
       expect(await overflow()).toBe(false);
       await screenshot(`${width}-${theme}-selected`);
 
@@ -257,7 +257,7 @@ test("captures discovery and profile screens at each responsive width", async ({
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
-    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844]]) {
+    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844], [320, 700]]) {
       await page.setViewportSize({ width, height });
       const suffix = `${width}-${theme}`;
       await page.goto("/chat/discover");
@@ -287,4 +287,73 @@ test("captures discovery and profile screens at each responsive width", async ({
       await capture(`menu-${suffix}`);
     }
   }
+});
+
+
+test("normalises discovery searches before validating Unicode length", async ({ page }) => {
+  await registerForWorkspace(page);
+  await page.goto("/chat/discover");
+  const form = page.getByRole("search");
+  const search = form.getByRole("searchbox");
+  const people = page.getByRole("list", { name: "People on PChat" });
+  const alert = form.getByRole("alert");
+
+  for (const term of [" \t@ ", "@a", "   ", "@😀", "😀".repeat(81), "ma\0ya"]) {
+    await search.fill(" @  MaYa   ChEn ");
+    await search.press("Enter");
+    await expect(people.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("status")).toHaveText("1 matching person");
+
+    await search.fill(term);
+    await search.press("Enter");
+    await expect(alert).toContainText("2–80");
+    await expect(people).toHaveCount(0);
+    await expect(search).toHaveAttribute("aria-invalid", "true");
+  }
+
+  for (const term of ["@😀界", `@ ${"😀".repeat(80)}`, `Maya${" ".repeat(81)}Chen`]) {
+    await search.fill(term);
+    await search.press("Enter");
+    await expect(alert).toHaveCount(0);
+    await expect(page.getByRole("status")).toBeAttached();
+  }
+
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear search" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(people.getByRole("listitem")).toHaveCount(5);
+});
+
+test("invalid or cleared picker searches discard the selected participant", async ({ page }, testInfo) => {
+  await registerForWorkspace(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/chat/new");
+  const dialog = page.getByRole("dialog", { name: "New conversation" });
+  const search = dialog.getByRole("searchbox");
+  const maya = dialog.getByRole("button", { name: /Maya Chen @mayachen/ });
+  const open = dialog.getByRole("link", { name: "Open conversation" });
+
+  await expect(dialog.getByRole("button", { name: "Close new conversation" })).toBeFocused();
+  for (const invalid of ["@", "@a"]) {
+    await search.fill("  @MAYACHEN  ");
+    await search.press("Enter");
+    await maya.press("Space");
+    await expect(open).toBeVisible();
+
+    await search.fill(invalid);
+    await search.press("Enter");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(maya).toHaveCount(0);
+    await expect(open).toHaveCount(0);
+  }
+  await page.screenshot({ path: testInfo.outputPath("invalid-picker-320.png") });
+  await dialog.getByRole("button", { name: "Clear search" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(dialog.getByRole("status")).toHaveText("Search to find a demo participant.");
+  await expect(open).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close new conversation" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/chat");
 });
