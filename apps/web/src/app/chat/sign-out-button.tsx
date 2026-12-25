@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
-export function SignOutButton() {
+export function SignOutButton({ className = "w-fit" }: { className?: string } = {}) {
   const signingOut = useRef(false);
   const [pending, setPending] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -36,7 +36,7 @@ export function SignOutButton() {
   return (
     <>
       {logoutError && <Alert variant="destructive"><AlertDescription>{logoutError}</AlertDescription></Alert>}
-      <Button type="button" variant="outline" className="w-fit" disabled={pending} onClick={logout}>
+      <Button type="button" variant="outline" className={className} disabled={pending} onClick={logout}>
         {pending ? "Signing out…" : "Sign out"}
       </Button>
     </>
