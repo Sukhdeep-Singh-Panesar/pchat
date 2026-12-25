@@ -16,6 +16,11 @@ export interface DemoConversation extends Conversation {
   presentation: { preview: string; timestamp: string };
 }
 
+const sampleUsernames: Readonly<Record<string, string>> = {
+  "sofia-laurent": "sofial",
+  "lena-brooks": "lenab",
+};
+
 const samples = [
   ["maya-chen", "Maya Chen", "Perfect. See you at 10 tomorrow!", "12:42", "2026-12-02T12:42:00Z"],
   ["alex-rivera", "Alex Rivera", "I found that book I mentioned.", "11:18", "2026-12-02T11:18:00Z"],
@@ -32,7 +37,7 @@ export const demoConversations: readonly DemoConversation[] = samples.map(
     id: `demo-${slug}`,
     createdAt: "2026-11-23T12:00:00Z",
     updatedAt,
-    participant: { id: `demo-user-${slug}`, name, username: slug.replaceAll("-", ""), image: null },
+    participant: { id: `demo-user-${slug}`, name, username: sampleUsernames[slug] ?? slug.replaceAll("-", ""), image: null },
     presentation: { preview, timestamp },
   }),
 );
