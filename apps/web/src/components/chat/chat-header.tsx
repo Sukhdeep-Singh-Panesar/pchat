@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 
 import type { ConversationParticipant } from "./demo-conversations";
 import { InitialsAvatar } from "./initials-avatar";
+import { WorkspacePopover } from "./workspace-popover";
 import styles from "./message-workspace.module.css";
 
 export function ChatHeader({ participant }: { participant: ConversationParticipant }) {
@@ -20,16 +21,12 @@ export function ChatHeader({ participant }: { participant: ConversationParticipa
         <h2 className="truncate text-sm leading-5 font-medium md:text-base md:leading-6">{participant.name}</h2>
         <p className="truncate text-xs leading-[18px] text-muted-foreground md:text-[13px] md:leading-5">@{participant.username}</p>
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        aria-disabled="true"
-        aria-label="Conversation options (unavailable in demo)"
-        title="Conversation options are unavailable in demo"
-        className="size-11 shrink-0 cursor-not-allowed rounded-md"
-      >
-        <ThemedArtwork path="/chat/more" size={20} />
-      </Button>
+      <WorkspacePopover label="Conversation options" trigger={<ThemedArtwork path="/chat/more" size={20} />}>
+        <p className="break-words font-medium">{participant.name}</p>
+        <Button asChild variant="ghost" className="h-11 w-full">
+          <Link href={`/chat/discover/${participant.id}`} prefetch={false}>View public profile</Link>
+        </Button>
+      </WorkspacePopover>
     </header>
   );
 }
