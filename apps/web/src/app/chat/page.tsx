@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import styles from "@/components/chat/workspace.module.css";
 import { SessionUnavailable } from "@/components/session-unavailable";
 import { ThemedArtwork } from "@/components/themed-artwork";
@@ -20,12 +22,8 @@ export default async function ChatPage() {
         </div>
         <h2 className="text-xl leading-7 font-semibold">A little hello goes a long way.</h2>
         <p className="text-sm leading-[22px] text-muted-foreground">Choose a conversation, or start a new one.</p>
-        <Button
-          type="button" aria-disabled="true" aria-label="New conversation (unavailable in demo)"
-          title="New conversation is unavailable in demo"
-          className="h-11 w-[184px] cursor-not-allowed rounded-md border-0 hover:bg-primary"
-        >
-          New conversation
+        <Button asChild className="h-11 w-[184px] rounded-md border-0 hover:bg-primary">
+          <Link href="/chat/new" prefetch={false}>New conversation</Link>
         </Button>
       </div>
     </main>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
@@ -23,12 +24,10 @@ export function ConversationSidebar() {
     <section aria-labelledby="messages-heading" className={styles.sidebarBody}>
       <header className="flex shrink-0 items-center justify-between gap-3">
         <h1 id="messages-heading" className={styles.messagesHeading}>Messages</h1>
-        <Button
-          type="button" variant="ghost" size="icon" aria-disabled="true"
-          aria-label="New conversation (unavailable in demo)" title="New conversation is unavailable in demo"
-          className="size-11 cursor-not-allowed rounded-md"
-        >
-          <ThemedArtwork path="/chat/plus" size={20} />
+        <Button asChild variant="ghost" size="icon" className="size-11 rounded-md">
+          <Link href="/chat/new" prefetch={false} aria-label="New conversation">
+            <ThemedArtwork path="/chat/plus" size={20} />
+          </Link>
         </Button>
       </header>
       <ConversationSearch value={search} onChange={setSearch} />
