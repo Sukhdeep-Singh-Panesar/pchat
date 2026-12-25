@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import type { ReactNode } from "react";
 
 import { ConversationSidebar } from "@/components/chat/conversation-sidebar";
@@ -5,6 +6,11 @@ import { CompactWorkspaceHeader, CompactWorkspaceNavigation, DesktopRail } from 
 import styles from "@/components/chat/workspace.module.css";
 
 import { checkChatSession } from "./session";
+
+export const viewport: Viewport = {
+  interactiveWidget: "resizes-content",
+  viewportFit: "cover",
+};
 
 export default async function ChatLayout({ children }: { children: ReactNode }) {
   const session = await checkChatSession();
