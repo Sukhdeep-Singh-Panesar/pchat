@@ -151,3 +151,140 @@ test("wraps multiline and unbroken message text on a narrow screen", async ({ pa
   expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("protects all people and settings routes", async ({ page }) => {
+  for (const path of ["/chat/discover", "/chat/discover/demo-user-maya-chen", "/chat/settings", "/chat/new"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL("/login");
+  }
+});
+
+test("searches public demo people and opens an existing conversation", async ({ page }) => {
+  await registerForWorkspace(page);
+  await page.goto("/chat");
+  await page.getByRole("link", { name: "Discover", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Discover", exact: true })).toHaveAttribute("aria-current", "page");
+  const search = page.getByRole("searchbox", { name: "Search by name or username" });
+  await search.fill("a");
+  await search.press("Enter");
+  await expect(page.getByRole("search").getByRole("alert")).toContainText("2–80");
+  await search.fill("  mAyA   cHeN ");
+  await search.press("Enter");
+  const people = page.getByRole("list", { name: "People on PChat" });
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+  await search.fill("@MAYACHEN");
+  await search.press("Enter");
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+  await search.fill("mayaa");
+  await search.press("Enter");
+  await expect(page.getByRole("status")).toContainText("No one found");
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(search).toBeFocused();
+  await expect(people.getByRole("link", { name: /Maya Chen @mayachen/ })).toBeVisible();
+  await people.getByRole("link", { name: /Maya Chen @mayachen/ }).click();
+  await expect(page.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
+  await page.getByRole("link", { name: "Start conversation", exact: true }).click();
+  await expect(page).toHaveURL("/chat/demo-maya-chen");
+
+  const options = page.getByRole("button", { name: "Conversation options" });
+  await options.focus();
+  await options.press("Enter");
+  const profile = page.getByRole("link", { name: "View public profile" });
+  await expect(profile).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await expect(profile).toHaveCount(0);
+  await options.press("Enter");
+  await profile.click();
+  await expect(page).toHaveURL("/chat/discover/demo-user-maya-chen");
+  await page.goBack();
+  await expect(page).toHaveURL("/chat/demo-maya-chen");
+  await page.goto("/chat/discover/unknown");
+  await expect(page.getByRole("heading", { name: "Profile not found" })).toBeVisible();
+});
+
+test("picks a demo participant, validates a local display name and switches themes", async ({ page }) => {
+  await registerForWorkspace(page);
+  await page.goto("/chat");
+  await page.getByRole("link", { name: "New conversation", exact: true }).first().click();
+  await expect(page.getByRole("dialog", { name: "New conversation" })).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search by name or username" });
+  await search.fill("Maya");
+  await search.press("Enter");
+  await page.getByRole("button", { name: /Maya Chen @mayachen/ }).click();
+  await page.getByRole("link", { name: "Open conversation" }).click();
+  await expect(page).toHaveURL("/chat/demo-maya-chen");
+
+  const account = page.getByRole("button", { name: "Account for Jamie Davis" });
+  await account.focus();
+  await account.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Account for Jamie Davis" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+  await account.press("Enter");
+  await page.getByRole("dialog", { name: "Account for Jamie Davis" }).getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL("/chat/settings");
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
+
+  const name = page.getByLabel("Display name");
+  const save = page.getByRole("button", { name: "Save changes" });
+  for (const invalid of ["   ", "😀".repeat(81)]) {
+    await name.fill(invalid);
+    await save.click();
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("1 and 80");
+  }
+  await name.fill(`  ${"😀".repeat(80)}  `);
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("Demo profile updated");
+  await expect(name).toHaveValue("😀".repeat(80));
+  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.reload();
+  await expect(name).toHaveValue("Jamie Davis");
+  await expect(page.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("captures discovery and profile screens at each responsive width", async ({ page }, testInfo) => {
+  await registerForWorkspace(page);
+  await page.goto("/chat");
+  const capture = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
+  };
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
+    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      const suffix = `${width}-${theme}`;
+      await page.goto("/chat/discover");
+      await expect(page.getByRole("navigation").getByRole("link", { name: "Discover" })).toHaveAttribute("aria-current", "page");
+      await capture(`discover-${suffix}`);
+      await page.goto("/chat/new");
+      await expect(page.getByRole("dialog", { name: "New conversation" })).toBeVisible();
+      const search = page.getByRole("searchbox", { name: "Search by name or username" });
+      await search.fill("maya");
+      await search.press("Enter");
+      await page.getByRole("button", { name: /Maya Chen @mayachen/ }).click();
+      await capture(`new-${suffix}`);
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL("/chat");
+      await page.goto("/chat/discover/demo-user-maya-chen");
+      await capture(`profile-${suffix}`);
+      await page.goto("/chat/settings");
+      await page.getByRole("button", { name: theme === "light" ? "Light" : "Dark", exact: true }).click();
+      await capture(`settings-${suffix}`);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page.getByRole("status")).toContainText("Demo profile updated");
+      await page.getByRole("button", { name: "Save changes" }).blur();
+      await capture(`updated-${suffix}`);
+      await page.getByRole("button", { name: "System", exact: true }).click();
+      await page.goto("/chat/demo-maya-chen");
+      await page.getByRole("button", { name: "Conversation options" }).click();
+      await capture(`menu-${suffix}`);
+    }
+  }
+});
