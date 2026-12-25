@@ -1,0 +1,45 @@
+import type { ConversationParticipant } from "./demo-conversations";
+import type { DemoMessage } from "./demo-messages";
+import { MessageBubble } from "./message-bubble";
+import { MessageDateSeparator } from "./message-date-separator";
+import styles from "./message-workspace.module.css";
+
+export function MessageList({ messages, participant, viewerId, today }: {
+  messages: readonly DemoMessage[];
+  participant: ConversationParticipant;
+  viewerId: string;
+  today: string;
+}) {
+  const days = new Map<string, DemoMessage[]>();
+  for (const message of messages) {
+    const day = message.createdAt.slice(0, 10);
+    const entries = days.get(day) ?? [];
+    entries.push(message);
+    days.set(day, entries);
+  }
+
+  return (
+    <section aria-label="Message history" tabIndex={0} className={styles.history}>
+      {days.size === 0 && <p className="text-center text-sm text-muted-foreground">No demo messages in this conversation.</p>}
+      {Array.from(days, ([day, entries]) => (
+        <div key={day} className={styles.day}>
+          <MessageDateSeparator day={day} today={today} />
+          <ol className={styles.messages}>
+            {entries.map((message, index) => {
+              const outgoing = message.senderId === viewerId;
+              return (
+                <MessageBubble
+                  key={message.id}
+                  message={message}
+                  senderName={outgoing ? "You" : participant.name}
+                  outgoing={outgoing}
+                  groupEnd={message.senderId !== entries[index + 1]?.senderId}
+                />
+              );
+            })}
+          </ol>
+        </div>
+      ))}
+    </section>
+  );
+}

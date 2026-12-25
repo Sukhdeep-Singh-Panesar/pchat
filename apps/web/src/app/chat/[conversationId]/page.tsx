@@ -1,13 +1,13 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { ChatHeader } from "@/components/chat/chat-header";
 import { demoConversations } from "@/components/chat/demo-conversations";
-import { InitialsAvatar } from "@/components/chat/initials-avatar";
+import { demoMessages, demoToday, demoViewerId } from "@/components/chat/demo-messages";
+import { MessageComposer } from "@/components/chat/message-composer";
+import { MessageList } from "@/components/chat/message-list";
+import messageStyles from "@/components/chat/message-workspace.module.css";
 import styles from "@/components/chat/workspace.module.css";
 import { SessionUnavailable } from "@/components/session-unavailable";
-import { ThemedArtwork } from "@/components/themed-artwork";
-import { Button } from "@/components/ui/button";
 
 import { checkChatSession } from "../session";
 
@@ -21,28 +21,17 @@ export default async function ConversationPage({ params }: PageProps<"/chat/[con
   const conversation = demoConversations.find(({ id }) => id === conversationId);
   if (!conversation) notFound();
 
-  const { participant } = conversation;
+  const messages = demoMessages.filter((message) => message.conversationId === conversation.id);
   return (
-    <main data-chat-detail className={`${styles.main} min-w-0 flex-1 flex-col`}>
-      <header className="flex min-h-20 shrink-0 items-center gap-3 border-b px-4 pt-[env(safe-area-inset-top)] md:px-5 lg:px-8">
-        <Button asChild variant="ghost" className="size-11 rounded-md md:hidden">
-          <Link href="/chat" prefetch={false} aria-label="Back to Messages"><ArrowLeft className="size-5" /></Link>
-        </Button>
-        <InitialsAvatar name={participant.name} />
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base leading-6 font-medium">{participant.name}</h2>
-          <p className="truncate text-[13px] leading-5 text-muted-foreground">@{participant.username}</p>
-        </div>
-        <Button
-          type="button" variant="ghost" aria-disabled="true" aria-label="Conversation options (unavailable in demo)"
-          title="Conversation options are unavailable in demo" className="size-11 cursor-not-allowed rounded-md"
-        >
-          <ThemedArtwork path="/chat/more" size={20} />
-        </Button>
-      </header>
-      <div className="grid flex-1 place-items-center p-6 text-center">
-        <p className="text-sm text-muted-foreground">Demo conversation with {participant.name}. Messages aren’t available yet.</p>
-      </div>
+    <main data-chat-detail className={`${styles.main} ${messageStyles.detail} min-w-0 flex-1 flex-col`}>
+      <ChatHeader participant={conversation.participant} />
+      <MessageList
+        messages={messages}
+        participant={conversation.participant}
+        viewerId={demoViewerId}
+        today={demoToday}
+      />
+      <MessageComposer key={conversation.id} />
     </main>
   );
 }
