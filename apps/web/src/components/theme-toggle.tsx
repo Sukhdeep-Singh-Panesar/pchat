@@ -41,3 +41,19 @@ export function ThemeToggle({ compact = false, className, icon }: {
     </Button>
   );
 }
+
+export function ThemePreferences() {
+  const { theme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+
+  return (
+    <div className="grid grid-cols-3 gap-2 md:w-fit" role="group" aria-label="Theme preference">
+      {options.map(({ value, label }) => (
+        <Button key={value} type="button" variant="outline" className="h-11 min-w-0 aria-pressed:bg-muted md:w-[110px]"
+          aria-pressed={mounted && theme === value} disabled={!mounted} onClick={() => setTheme(value)}>
+          {label}
+        </Button>
+      ))}
+    </div>
+  );
+}
