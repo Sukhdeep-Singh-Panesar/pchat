@@ -1,9 +1,14 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 
 import { PChatBrand } from "@/components/pchat-brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ThemedArtwork } from "@/components/themed-artwork";
 import { Button } from "@/components/ui/button";
+
+import { WorkspacePopover } from "./workspace-popover";
 
 import { SignOutButton } from "@/app/chat/sign-out-button";
 
@@ -12,20 +17,19 @@ import styles from "./workspace.module.css";
 
 function AccountControl({ name, placement }: { name: string; placement: "rail" | "header" | "tablet" }) {
   return (
-    <details className="relative">
-      <summary
-        aria-label={`Account for ${name}`}
-        className={`grid ${placement === "rail" ? "size-8" : "size-11"} cursor-pointer list-none place-items-center rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden`}
-      >
-        <InitialsAvatar name={name} className="size-8" />
-      </summary>
-      <div className={`absolute z-10 grid w-56 gap-3 rounded-md border bg-popover p-3 text-sm shadow-md ${
-        placement === "rail" ? "bottom-0 left-full" : placement === "header" ? "top-full right-0" : "bottom-full left-0"
-      }`}>
-        <p className="break-words font-medium">{name}</p>
-        <SignOutButton />
-      </div>
-    </details>
+    <WorkspacePopover
+      label={`Account for ${name}`}
+      trigger={<InitialsAvatar name={name} className="size-8" />}
+      side={placement === "rail" ? "right" : placement === "tablet" ? "top" : "bottom"}
+      compact={placement === "rail"}
+      align={placement === "tablet" ? "start" : "end"}
+    >
+      <p className="break-words px-2 font-medium">{name}</p>
+      <Button asChild variant="ghost" className="h-11 w-full">
+        <Link href="/chat/settings" prefetch={false}>Settings</Link>
+      </Button>
+      <SignOutButton className="h-11 w-full" />
+    </WorkspacePopover>
   );
 }
 
@@ -38,26 +42,29 @@ function NavigationControl({ item, labeled = false }: { item: "messages" | "disc
   const icon = <ThemedArtwork path={`/chat/${item}`} size={20} />;
   const className = labeled ? "h-14 min-w-0 flex-col gap-1 rounded-md border-0 text-xs font-normal" : "size-11 rounded-md border-0";
 
-  if (item === "messages") {
-    return (
-      <Button asChild variant="ghost" className={`${className} bg-selected hover:bg-selected`}>
-        <Link href="/chat" prefetch={false} aria-label={label} aria-current="true">
-          {icon}
-          {labeled && label}
-        </Link>
-      </Button>
-    );
-  }
+  const pathname = usePathname();
+  const destination = pathname.startsWith("/chat/discover") ? "discover"
+    : pathname === "/chat/settings" ? "settings" : "messages";
+  const href = { messages: "/chat", discover: "/chat/discover", settings: "/chat/settings" }[item];
+  const active = item === destination;
 
   return (
-    <Button
-      type="button" variant="ghost" aria-disabled="true"
-      aria-label={`${label} (unavailable in demo)`} title={`${label} is unavailable in demo`}
-      className={`${className} cursor-not-allowed ${labeled ? "text-muted-foreground" : ""}`}
-    >
-      {icon}
-      {labeled && label}
+    <Button asChild variant="ghost" className={`${className} ${active ? "bg-selected hover:bg-selected" : labeled ? "text-muted-foreground" : ""}`}>
+      <Link href={href} prefetch={false} aria-label={label} aria-current={active ? "page" : undefined}>
+        {icon}
+        {labeled && label}
+      </Link>
     </Button>
+  );
+}
+
+export function BottomWorkspaceNavigation({ className = styles.mobileNav }: { className?: string }) {
+  return (
+    <nav aria-label="Workspace navigation" className={className}>
+      <NavigationControl item="messages" labeled />
+      <NavigationControl item="discover" labeled />
+      <NavigationControl item="settings" labeled />
+    </nav>
   );
 }
 
@@ -96,11 +103,7 @@ export function CompactWorkspaceHeader({ name }: { name: string }) {
 export function CompactWorkspaceNavigation({ name }: { name: string }) {
   return (
     <>
-      <nav aria-label="Workspace navigation" className={styles.mobileNav}>
-        <NavigationControl item="messages" labeled />
-        <NavigationControl item="discover" labeled />
-        <NavigationControl item="settings" labeled />
-      </nav>
+      <BottomWorkspaceNavigation />
       <nav aria-label="Workspace controls" className={styles.tabletNav}>
         <NavigationControl item="discover" />
         <NavigationControl item="settings" />

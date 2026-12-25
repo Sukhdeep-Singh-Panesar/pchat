@@ -215,3 +215,7 @@
     line-height: 18px;
   }
 }
+
+.workspace:has([data-workspace-tools]) > .sidebar {
+  display: none;
+}
