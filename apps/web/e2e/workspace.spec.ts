@@ -82,10 +82,8 @@ test("renders responsive list and detail views in both themes", async ({ page },
       expect(await overflow()).toBe(false);
       await screenshot(`${width}-${theme}-selected`);
 
-      if (width === 390) {
+      if (width <= 768) {
         await page.getByRole("link", { name: "Back to Messages" }).click();
-      } else if (width === 768) {
-        await page.goBack();
       } else {
         await rail.getByRole("link", { name: "Messages", exact: true }).click();
       }
@@ -96,4 +94,60 @@ test("renders responsive list and detail views in both themes", async ({ page },
   const themeToggle = page.getByRole("button", { name: /Theme: System/ });
   await themeToggle.click();
   await expect(html).toHaveClass(/\blight\b/);
+});
+
+
+test("shows the selected transcript and keeps drafts local to the conversation", async ({ page }) => {
+  await registerForWorkspace(page);
+  await page.setViewportSize({ width: 1280, height: 550 });
+  await page.goto("/chat/demo-maya-chen");
+
+  const history = page.getByRole("region", { name: "Message history" });
+  const sidebar = page.getByRole("complementary", { name: "Conversations" });
+  const list = sidebar.getByRole("list");
+  await expect(history.getByText("Today, December 2")).toBeVisible();
+  await expect(history.getByRole("listitem")).toHaveCount(7);
+
+  const incoming = history.getByText(/^Hey Jamie!/);
+  const outgoing = history.getByText(/^I did!/);
+  const incomingBox = await incoming.boundingBox();
+  const outgoingBox = await outgoing.boundingBox();
+  expect(incomingBox!.x).toBeLessThan(outgoingBox!.x);
+
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const send = page.getByRole("button", { name: "Send message" });
+  await composer.fill("First line\nSecond line");
+  await expect(composer).toHaveValue("First line\nSecond line");
+  await expect(send).toBeDisabled();
+
+  const before = await send.boundingBox();
+  const sidebarScroll = await list.evaluate((element) => element.parentElement!.scrollTop);
+  await history.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await history.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await list.evaluate((element) => element.parentElement!.scrollTop)).toBe(sidebarScroll);
+  expect(await send.boundingBox()).toEqual(before);
+  await list.evaluate((element) => { element.parentElement!.scrollTop = 100; });
+  expect(await list.evaluate((element) => element.parentElement!.scrollTop)).toBeGreaterThan(0);
+
+  await sidebar.getByRole("link", { name: "Alex Rivera", exact: true }).click();
+  await expect(history).toHaveText("No demo messages in this conversation.");
+  await expect(composer).toHaveValue("");
+  await sidebar.getByRole("link", { name: "Maya Chen", exact: true }).click();
+  await expect(history.getByRole("listitem")).toHaveCount(7);
+  await expect(composer).toHaveValue("");
+});
+
+test("wraps multiline and unbroken message text on a narrow screen", async ({ page }) => {
+  await registerForWorkspace(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/chat/demo-maya-chen");
+  const message = page.getByRole("region", { name: "Message history" }).getByRole("listitem").first().locator("p");
+  await expect(message).toHaveText(/^Hey Jamie!/);
+  const height = (await message.boundingBox())!.height;
+  await message.evaluate((element) => {
+    element.textContent = `First line\n${"unbroken".repeat(60)}\nLast line`;
+  });
+  expect((await message.boundingBox())!.height).toBeGreaterThan(height);
+  expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
