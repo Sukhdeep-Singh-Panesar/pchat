@@ -1,18 +1,8 @@
-export interface ConversationParticipant {
-  id: string;
-  name: string;
-  username: string;
-  image: string | null;
-}
+import type { ConversationParticipant, DirectConversation } from "@/lib/api/contracts";
 
-export interface Conversation {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  participant: ConversationParticipant;
-}
+export type { ConversationParticipant };
 
-export interface DemoConversation extends Conversation {
+export interface DemoConversation extends DirectConversation {
   presentation: { preview: string; timestamp: string };
 }
 
