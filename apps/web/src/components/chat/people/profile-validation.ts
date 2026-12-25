@@ -1,5 +1,5 @@
 export function normalizeSearch(value: string): string {
-  return value.trim().replace(/\s+/gu, " ");
+  return value.trim().replace(/^@/u, "").trim().replace(/\s+/gu, " ");
 }
 
 export function searchError(query: string): string | undefined {

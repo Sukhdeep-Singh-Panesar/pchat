@@ -21,8 +21,8 @@ export function PeopleSearch({ people, picker = false }: {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<DemoPerson>();
   const input = useRef<HTMLInputElement>(null);
-  const needle = query.replace(/^@/, "").toLowerCase();
-  const results = query
+  const needle = query.toLowerCase();
+  const results = error ? [] : query
     ? people.filter((person) =>
       [person.name, person.username].some((value) => normalizeSearch(value).toLowerCase().includes(needle)),
     ).slice(0, 20)
@@ -31,12 +31,10 @@ export function PeopleSearch({ people, picker = false }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = normalizeSearch(draft);
-    const validation = searchError(draft.trim());
+    const validation = searchError(normalized);
     setError(validation ?? "");
-    if (!validation) {
-      setSelected(undefined);
-      setQuery(normalized);
-    }
+    setSelected(undefined);
+    setQuery(validation ? "" : normalized);
   }
 
   function clear() {
@@ -46,6 +44,9 @@ export function PeopleSearch({ people, picker = false }: {
     setSelected(undefined);
     input.current?.focus();
   }
+
+  const noResults = !!query && results.length === 0;
+  const showClear = !noResults && (!!draft || !!query || !!error);
 
   return (
     <div className={picker ? "" : styles.discoverSearch}>
@@ -59,20 +60,29 @@ export function PeopleSearch({ people, picker = false }: {
             type="search"
             aria-label="Search by name or username"
             placeholder="Search by name or @username"
-            className="h-11 pl-11"
+            className={`h-11 pl-11 [&::-webkit-search-cancel-button]:appearance-none ${showClear ? "pr-16" : ""}`}
             value={draft}
             aria-invalid={!!error}
             aria-describedby={error ? "people-search-error" : undefined}
-            onChange={(event) => { setDraft(event.target.value); setError(""); }}
+            onChange={(event) => {
+              if (event.target.value === "") clear();
+              else setDraft(event.target.value);
+            }}
           />
+          {showClear && (
+            <Button type="button" variant="ghost" aria-label="Clear search" className="absolute inset-y-0 right-1 my-auto h-10" onClick={clear}>
+              Clear
+            </Button>
+          )}
         </div>
         {error && <p id="people-search-error" role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       </form>
-      {(query || !picker) && (
+      {!error && (query || !picker) && (
         <p className={`${picker ? "mt-6 lg:sr-only" : "mt-8"} text-xs uppercase text-muted-foreground`}>
           {query ? "Search results" : "People on PChat"}
         </p>
       )}
+      {query && results.length > 0 && <p role="status" className="sr-only">{results.length} matching {results.length === 1 ? "person" : "people"}</p>}
       {results.length > 0 && (
         <ul aria-label="People on PChat" className={picker ? "mt-6 grid gap-2 lg:mt-5" : ""}>
           {results.map((person, index) => (
@@ -105,7 +115,7 @@ export function PeopleSearch({ people, picker = false }: {
           ))}
         </ul>
       )}
-      {results.length === 0 && (query ? (
+      {results.length === 0 && !error && (query ? (
         <div className="mt-6 grid gap-3">
           <p role="status" className="break-words text-xl font-semibold">No one found for “{query}”</p>
           <p className="text-sm text-muted-foreground">Try another name or check the username.</p>
