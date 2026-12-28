@@ -205,7 +205,7 @@ test("searches public demo people and opens an existing conversation", async ({ 
   await expect(page.getByRole("heading", { name: "Profile not found" })).toBeVisible();
 });
 
-test("picks a demo participant, validates a local display name and switches themes", async ({ page }) => {
+test("picks a demo participant, validates a persisted display name and switches themes", async ({ page }) => {
   await registerForWorkspace(page);
   await page.goto("/chat");
   await page.getByRole("link", { name: "New conversation", exact: true }).first().click();
@@ -237,12 +237,12 @@ test("picks a demo participant, validates a local display name and switches them
   }
   await name.fill(`  ${"😀".repeat(80)}  `);
   await save.click();
-  await expect(page.getByRole("status")).toContainText("Demo profile updated");
+  await expect(page.getByRole("status")).toContainText("Profile updated successfully");
   await expect(name).toHaveValue("😀".repeat(80));
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   await page.reload();
-  await expect(name).toHaveValue("Jamie Davis");
+  await expect(name).toHaveValue("😀".repeat(80));
   await expect(page.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -278,7 +278,7 @@ test("captures discovery and profile screens at each responsive width", async ({
       await page.getByRole("button", { name: theme === "light" ? "Light" : "Dark", exact: true }).click();
       await capture(`settings-${suffix}`);
       await page.getByRole("button", { name: "Save changes" }).click();
-      await expect(page.getByRole("status")).toContainText("Demo profile updated");
+      await expect(page.getByRole("status")).toContainText("Profile updated successfully");
       await page.getByRole("button", { name: "Save changes" }).blur();
       await capture(`updated-${suffix}`);
       await page.getByRole("button", { name: "System", exact: true }).click();
