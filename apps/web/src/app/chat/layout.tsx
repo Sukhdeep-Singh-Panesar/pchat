@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { ConversationSidebar } from "@/components/chat/conversation-sidebar";
 import { CompactWorkspaceHeader, CompactWorkspaceNavigation, DesktopRail } from "@/components/chat/workspace-navigation";
+import { WorkspaceQueryProvider } from "@/components/chat/workspace-query-provider";
 import styles from "@/components/chat/workspace.module.css";
 
 import { checkChatSession } from "./session";
@@ -17,14 +18,16 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
   if (session.status === "unavailable") return children;
 
   return (
-    <div className={`${styles.workspace} bg-card`}>
-      <DesktopRail name={session.name} />
-      <aside aria-label="Conversations" className={styles.sidebar}>
-        <CompactWorkspaceHeader name={session.name} />
-        <ConversationSidebar />
-        <CompactWorkspaceNavigation name={session.name} />
-      </aside>
-      {children}
-    </div>
+    <WorkspaceQueryProvider key={session.userId}>
+      <div className={`${styles.workspace} bg-card`}>
+        <DesktopRail name={session.name} />
+        <aside aria-label="Conversations" className={styles.sidebar}>
+          <CompactWorkspaceHeader name={session.name} />
+          <ConversationSidebar />
+          <CompactWorkspaceNavigation name={session.name} />
+        </aside>
+        {children}
+      </div>
+    </WorkspaceQueryProvider>
   );
 }
