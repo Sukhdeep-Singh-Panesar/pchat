@@ -3,7 +3,7 @@ import "server-only";
 import { incomingSessionCookie, serverApiOrigin } from "./api/server-context";
 
 type SessionVerification =
-  | { status: "authenticated"; name: string }
+  | { status: "authenticated"; userId: string; name: string }
   | { status: "unauthenticated" }
   | { status: "unavailable" };
 
@@ -31,14 +31,14 @@ export async function verifySession(): Promise<SessionVerification> {
     if (response.status === 401) return { status: "unauthenticated" };
     if (!response.ok) return { status: "unavailable" };
 
-    const data: { session?: { id?: unknown }; user?: { name?: unknown } } | null =
+    const data: { session?: { id?: unknown }; user?: { id?: unknown; name?: unknown } } | null =
       await response.json();
     if (data === null) return { status: "unauthenticated" };
-    if (typeof data.session?.id !== "string" || typeof data.user?.name !== "string") {
+    if (typeof data.session?.id !== "string" || typeof data.user?.id !== "string" || typeof data.user?.name !== "string") {
       return { status: "unavailable" };
     }
 
-    return { status: "authenticated", name: data.user.name };
+    return { status: "authenticated", userId: data.user.id, name: data.user.name };
   } catch {
     return { status: "unavailable" };
   }
