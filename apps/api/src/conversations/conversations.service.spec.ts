@@ -11,6 +11,7 @@ const row = {
   id: 'c' + '0'.repeat(24), directKey: caller + ':' + userId,
   createdAt: new Date(), updatedAt: new Date(),
   members: [caller, userId].map(id => ({ user: { id, name: 'Test', username: id, image: null } })),
+  messages: [],
 };
 
 function duplicate(index: string) {

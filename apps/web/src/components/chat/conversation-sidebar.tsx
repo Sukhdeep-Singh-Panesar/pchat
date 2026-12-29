@@ -15,7 +15,7 @@ import { conversationListKey, listConversations } from "@/lib/api/conversations"
 import { ApiError } from "@/lib/api/errors";
 import styles from "./workspace.module.css";
 
-export function ConversationSidebar() {
+export function ConversationSidebar({ viewerId }: { viewerId: string }) {
   const { conversationId } = useParams<{ conversationId?: string }>();
   const [search, setSearch] = useState("");
   const queryClient = useQueryClient();
@@ -63,7 +63,7 @@ export function ConversationSidebar() {
         ) : visible.length ? (
           <ul aria-label="Conversations" className={styles.conversationList}>
             {visible.map((conversation) => (
-              <ConversationItem key={conversation.id} conversation={conversation} selected={conversation.id === conversationId} />
+              <ConversationItem key={conversation.id} conversation={conversation} viewerId={viewerId} selected={conversation.id === conversationId} />
             ))}
           </ul>
         ) : (

@@ -5,6 +5,7 @@ import { selectSessionCookie } from "../src/lib/api/auth-cookie";
 import { browserRequest } from "../src/lib/api/browser";
 import { isPublicUserProfile } from "../src/lib/api/contracts";
 import { createDirectConversation, getConversation, listConversations } from "../src/lib/api/conversations";
+import { getConversationMessages, sendConversationMessage } from "../src/lib/api/messages";
 import { requestJson } from "../src/lib/api/transport";
 import { getCurrentUser, getPublicUser, searchUsers, updateCurrentUser } from "../src/lib/api/users";
 
@@ -18,6 +19,14 @@ const conversation = {
   createdAt: "2026-12-23T15:30:00.000Z",
   updatedAt: "2026-12-23T15:30:00.000Z",
   participant: profile,
+  latestMessage: null,
+};
+const message = {
+  id: "message",
+  conversationId: "conversation",
+  senderId: "viewer",
+  content: "Hello!",
+  createdAt: "2026-12-23T15:31:00.000Z",
 };
 
 test.beforeEach(() => { process.env.NEXT_PUBLIC_API_URL = apiOrigin; });
@@ -90,6 +99,36 @@ test("projects mutation bodies and validates both direct conversation success st
     await expect(createDirectConversation(create)).resolves.toEqual(conversation);
     expect(calls).toBe(1);
   }
+});
+
+test("builds cursor history requests and sends only the idempotent message body", async () => {
+  globalThis.fetch = async (input, init) => {
+    expect(String(input)).toBe(`${apiOrigin}/conversations/conversation/messages?before=cursor+%2F%26`);
+    expect(init).toMatchObject({ method: "GET", credentials: "include" });
+    return Response.json({ messages: [message], nextCursor: null });
+  };
+  await expect(getConversationMessages(browserRequest, "conversation", "cursor /&")).resolves.toEqual({
+    messages: [message], nextCursor: null,
+  });
+
+  globalThis.fetch = async (input, init) => {
+    expect(String(input)).toBe(`${apiOrigin}/conversations/conversation/messages`);
+    expect(init).toMatchObject({ method: "POST", credentials: "include", body: JSON.stringify({
+      content: "Hello!", clientMessageId: "12345678-1234-4234-8234-123456789abc",
+    }) });
+    return Response.json(message, { status: 201 });
+  };
+  await expect(sendConversationMessage("conversation", "Hello!", "12345678-1234-4234-8234-123456789abc"))
+    .resolves.toEqual(message);
+
+  for (const status of [200, 201]) {
+    globalThis.fetch = async () => Response.json(message, { status });
+    await expect(sendConversationMessage("conversation", "Hello!", "12345678-1234-4234-8234-123456789abc"))
+      .resolves.toEqual(message);
+  }
+
+  globalThis.fetch = async () => Response.json({ messages: [{ ...message, email: "private@example.test" }], nextCursor: null });
+  await expect(getConversationMessages(browserRequest, "conversation")).rejects.toMatchObject({ kind: "invalid-response" });
 });
 
 test("classifies HTTP errors without exposing their bodies", async () => {

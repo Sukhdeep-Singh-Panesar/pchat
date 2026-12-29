@@ -11,6 +11,11 @@ const select = {
   members: {
     select: { user: { select: { id: true, name: true, username: true, image: true } } },
   },
+  messages: {
+    take: 1,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { senderId: true, content: true, createdAt: true },
+  },
 } satisfies Prisma.ConversationSelect;
 
 type DirectRow = Prisma.ConversationGetPayload<{ select: typeof select }>;
@@ -20,13 +25,22 @@ function pairKey(first: string, second: string) {
 }
 
 function publicConversation(row: DirectRow, caller: string, target?: string) {
-  const { id, createdAt, updatedAt, members, directKey } = row;
+  const { id, createdAt, updatedAt, members, directKey, messages } = row;
   if (members.length !== 2 || !members.some(({ user }) => user.id === caller)) return null;
   const participant = members.find(({ user }) => user.id !== caller)?.user;
   if (!participant || (target !== undefined && participant.id !== target) ||
       !isUserId(caller) || !isUserId(participant.id) ||
       directKey !== pairKey(caller, participant.id)) return null;
-  return { id, createdAt, updatedAt, participant };
+  const latestMessage = messages[0];
+  return {
+    id,
+    createdAt,
+    updatedAt,
+    participant,
+    latestMessage: latestMessage
+      ? { senderId: latestMessage.senderId, content: latestMessage.content, createdAt: latestMessage.createdAt }
+      : null,
+  };
 }
 
 function isPairConflict(error: Prisma.PrismaClientKnownRequestError) {
@@ -89,8 +103,8 @@ export class ConversationsService {
     return rows.map(row => publicConversation(row, caller)).filter(item => item !== null);
   }
 
-  async findOne(caller: string, id: string) {
-    const row = await this.prisma.conversation.findUnique({ where: { id }, select });
+  async findOne(caller: string, id: string, db: Pick<Prisma.TransactionClient, 'conversation'> = this.prisma) {
+    const row = await db.conversation.findUnique({ where: { id }, select });
     if (!row) throw new NotFoundException();
     if (!row.members.some(({ user }) => user.id === caller)) throw new ForbiddenException();
     const conversation = publicConversation(row, caller);
