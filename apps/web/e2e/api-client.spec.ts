@@ -6,7 +6,7 @@ import { browserRequest } from "../src/lib/api/browser";
 import { isPublicUserProfile } from "../src/lib/api/contracts";
 import { createDirectConversation, getConversation, listConversations } from "../src/lib/api/conversations";
 import { requestJson } from "../src/lib/api/transport";
-import { getCurrentUser, searchUsers, updateCurrentUser } from "../src/lib/api/users";
+import { getCurrentUser, getPublicUser, searchUsers, updateCurrentUser } from "../src/lib/api/users";
 
 const apiOrigin = "http://localhost:3201";
 const webOrigin = "http://localhost:3200";
@@ -55,6 +55,14 @@ test("encodes search and path parameters and lets the browser manage credentials
   };
   await expect(getConversation(browserRequest, "a/b?x#y")).resolves.toEqual(conversation);
   await expect(getConversation(browserRequest, "..")).rejects.toMatchObject({ kind: "validation" });
+  globalThis.fetch = async (input) => {
+    expect(String(input)).toBe(`${apiOrigin}/users/a%2Fb%3Fx%23y`);
+    return Response.json(profile);
+  };
+  await expect(getPublicUser(browserRequest, "a/b?x#y")).resolves.toEqual(profile);
+  for (const reserved of ["me", "SEARCH", ".."]) {
+    await expect(getPublicUser(browserRequest, reserved)).rejects.toMatchObject({ kind: "validation" });
+  }
   await expect(browserRequest("//other.example/users/me", isPublicUserProfile))
     .rejects.toMatchObject({ kind: "configuration" });
 });
@@ -150,7 +158,7 @@ async function register(request: APIRequestContext, label: string) {
   };
 }
 
-test("matches all six NestJS contracts using the isolated database", async ({ playwright }) => {
+test("matches all seven NestJS contracts using the isolated database", async ({ playwright }) => {
   const callerRequest = await playwright.request.newContext();
   const participantRequest = await playwright.request.newContext();
   try {
@@ -175,6 +183,8 @@ test("matches all six NestJS contracts using the isolated database", async ({ pl
     const matches = await searchUsers(browserRequest, participant.username);
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({ username: participant.username });
+
+    await expect(getPublicUser(browserRequest, matches[0].id)).resolves.toEqual(matches[0]);
 
     const created = await createDirectConversation({ userId: matches[0].id });
     expect(statuses.at(-1)).toBe(201);
