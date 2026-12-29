@@ -2,6 +2,8 @@ import { browserRequest } from "./browser";
 import { isDirectConversation, isDirectConversationList, type CreateDirectConversationRequest } from "./contracts";
 import { encodeResourceId, type ApiRead } from "./transport";
 
+export const conversationListKey = ["conversations", "list"] as const;
+
 export function listConversations(read: ApiRead, signal?: AbortSignal) {
   return read("/conversations", isDirectConversationList, { signal });
 }
