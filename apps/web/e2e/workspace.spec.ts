@@ -1,13 +1,30 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, request, test, type APIRequestContext, type Page } from "@playwright/test";
 
-async function registerForWorkspace(page: Page) {
+async function registerAccount(client: APIRequestContext, name: string) {
   const username = `workspace_${randomUUID().replaceAll("-", "")}`;
-  const response = await page.request.post("http://localhost:3201/api/auth/sign-up/email", {
+  const email = `${username}@example.com`;
+  const password = randomUUID();
+  const response = await client.post("http://localhost:3201/api/auth/sign-up/email", {
     headers: { Origin: "http://localhost:3200" },
-    data: { name: "Jamie Davis", username, email: `${username}@example.com`, password: randomUUID() },
+    data: { name, username, email, password },
   });
   expect(response.status()).toBe(200);
+  const { user }: { user: { id: string } } = await response.json();
+  return { id: user.id, name, username, email, password };
+}
+
+function registerForWorkspace(page: Page) {
+  return registerAccount(page.request, "Jamie Davis");
+}
+
+async function registerParticipant(label = "Maya Chen") {
+  const client = await request.newContext();
+  try {
+    return await registerAccount(client, `${label} ${randomUUID().slice(0, 8)}`);
+  } finally {
+    await client.dispose();
+  }
 }
 
 test("protects direct conversation routes", async ({ page }) => {
@@ -159,63 +176,72 @@ test("protects all people and settings routes", async ({ page }) => {
   }
 });
 
-test("searches public demo people and opens an existing conversation", async ({ page }) => {
-  await registerForWorkspace(page);
+test("searches registered users and navigates to guarded public profiles", async ({ page }) => {
+  const caller = await registerForWorkspace(page);
+  const target = await registerParticipant();
   await page.goto("/chat");
   await page.getByRole("link", { name: "Discover", exact: true }).click();
   await expect(page.getByRole("link", { name: "Discover", exact: true })).toHaveAttribute("aria-current", "page");
   const search = page.getByRole("searchbox", { name: "Search by name or username" });
-  await search.fill("a");
-  await search.press("Enter");
-  await expect(page.getByRole("search").getByRole("alert")).toContainText("2–80");
-  await search.fill("  mAyA   cHeN ");
-  await search.press("Enter");
   const people = page.getByRole("list", { name: "People on PChat" });
-  await expect(people.getByRole("listitem")).toHaveCount(1);
-  await search.fill("@MAYACHEN");
-  await search.press("Enter");
-  await expect(people.getByRole("listitem")).toHaveCount(1);
-  await search.fill("mayaa");
-  await search.press("Enter");
+  const submit = async (term: string) => {
+    await search.fill(term);
+    await search.press("Enter");
+  };
+  await expect(page.getByRole("status")).toContainText("Search by name or username");
+  await expect(people).toHaveCount(0);
+  await submit("a");
+  await expect(page.getByRole("search").getByRole("alert")).toContainText("2–80");
+  await submit(caller.username);
   await expect(page.getByRole("status")).toContainText("No one found");
+  await submit(`  ${target.name.toUpperCase().replaceAll(" ", "   ")}  `);
+  await expect(people.getByRole("listitem")).toHaveCount(1);
+  await submit(` @ ${target.username.toUpperCase()} `);
+  await expect(people.getByRole("link", { name: `${target.name} @${target.username}` })).toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(search).toBeFocused();
-  await expect(people.getByRole("link", { name: /Maya Chen @mayachen/ })).toBeVisible();
-  await people.getByRole("link", { name: /Maya Chen @mayachen/ }).click();
-  await expect(page.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
+  await expect(people).toHaveCount(0);
+  await submit(target.username);
+  await people.getByRole("link", { name: `${target.name} @${target.username}` }).click();
+  await expect(page).toHaveURL(`/chat/discover/${target.id}`);
+  await expect(page.getByRole("heading", { name: target.name })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
-  await page.getByRole("link", { name: "Start conversation", exact: true }).click();
-  await expect(page).toHaveURL("/chat/demo-maya-chen");
+  await expect(page.getByRole("heading", { name: target.name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start conversation", exact: true })).toBeDisabled();
+  await expect(page.getByText(target.email)).toHaveCount(0);
 
+  await page.goto("/chat/demo-maya-chen");
   const options = page.getByRole("button", { name: "Conversation options" });
   await options.focus();
   await options.press("Enter");
-  const profile = page.getByRole("link", { name: "View public profile" });
+  const profile = page.getByRole("button", { name: "View public profile (unavailable)" });
   await expect(profile).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
   await expect(profile).toHaveCount(0);
   await options.press("Enter");
-  await profile.click();
-  await expect(page).toHaveURL("/chat/discover/demo-user-maya-chen");
-  await page.goBack();
+  await expect(profile).toBeDisabled();
+  await profile.press("Enter");
   await expect(page).toHaveURL("/chat/demo-maya-chen");
-  await page.goto("/chat/discover/unknown");
-  await expect(page.getByRole("heading", { name: "Profile not found" })).toBeVisible();
+  for (const id of ["unknown", "me", "search", randomUUID()]) {
+    await page.goto(`/chat/discover/${id}`);
+    await expect(page.getByRole("heading", { name: "Profile not found" })).toBeVisible();
+  }
 });
 
-test("picks a demo participant, validates a persisted display name and switches themes", async ({ page }) => {
+test("picks a registered participant, validates a persisted display name and switches themes", async ({ page }) => {
   await registerForWorkspace(page);
+  const target = await registerParticipant();
   await page.goto("/chat");
   await page.getByRole("link", { name: "New conversation", exact: true }).first().click();
   await expect(page.getByRole("dialog", { name: "New conversation" })).toBeVisible();
   const search = page.getByRole("searchbox", { name: "Search by name or username" });
-  await search.fill("Maya");
+  await search.fill(target.username);
   await search.press("Enter");
-  await page.getByRole("button", { name: /Maya Chen @mayachen/ }).click();
-  await page.getByRole("link", { name: "Open conversation" }).click();
-  await expect(page).toHaveURL("/chat/demo-maya-chen");
+  await page.getByRole("button", { name: `${target.name} @${target.username}` }).click();
+  await expect(page.getByRole("button", { name: "Open conversation" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/chat");
 
   const account = page.getByRole("button", { name: "Account for Jamie Davis" });
   await account.focus();
@@ -248,6 +274,7 @@ test("picks a demo participant, validates a persisted display name and switches 
 
 test("captures discovery and profile screens at each responsive width", async ({ page }, testInfo) => {
   await registerForWorkspace(page);
+  const target = await registerParticipant();
   await page.goto("/chat");
   const capture = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -262,17 +289,21 @@ test("captures discovery and profile screens at each responsive width", async ({
       const suffix = `${width}-${theme}`;
       await page.goto("/chat/discover");
       await expect(page.getByRole("navigation").getByRole("link", { name: "Discover" })).toHaveAttribute("aria-current", "page");
+      const discovery = page.getByRole("searchbox");
+      await discovery.fill(target.username);
+      await discovery.press("Enter");
+      await expect(page.getByRole("link", { name: `${target.name} @${target.username}` })).toBeVisible();
       await capture(`discover-${suffix}`);
       await page.goto("/chat/new");
       await expect(page.getByRole("dialog", { name: "New conversation" })).toBeVisible();
       const search = page.getByRole("searchbox", { name: "Search by name or username" });
-      await search.fill("maya");
+      await search.fill(target.username);
       await search.press("Enter");
-      await page.getByRole("button", { name: /Maya Chen @mayachen/ }).click();
+      await page.getByRole("button", { name: `${target.name} @${target.username}` }).click();
       await capture(`new-${suffix}`);
       await page.keyboard.press("Escape");
       await expect(page).toHaveURL("/chat");
-      await page.goto("/chat/discover/demo-user-maya-chen");
+      await page.goto(`/chat/discover/${target.id}`);
       await capture(`profile-${suffix}`);
       await page.goto("/chat/settings");
       await page.getByRole("button", { name: theme === "light" ? "Light" : "Dark", exact: true }).click();
@@ -292,6 +323,7 @@ test("captures discovery and profile screens at each responsive width", async ({
 
 test("normalises discovery searches before validating Unicode length", async ({ page }) => {
   await registerForWorkspace(page);
+  const target = await registerParticipant();
   await page.goto("/chat/discover");
   const form = page.getByRole("search");
   const search = form.getByRole("searchbox");
@@ -299,7 +331,7 @@ test("normalises discovery searches before validating Unicode length", async ({ 
   const alert = form.getByRole("alert");
 
   for (const term of [" \t@ ", "@a", "   ", "@😀", "😀".repeat(81), "ma\0ya"]) {
-    await search.fill(" @  MaYa   ChEn ");
+    await search.fill(` @  ${target.name.toUpperCase().replaceAll(" ", "   ")} `);
     await search.press("Enter");
     await expect(people.getByRole("listitem")).toHaveCount(1);
     await expect(page.getByRole("status")).toHaveText("1 matching person");
@@ -311,7 +343,7 @@ test("normalises discovery searches before validating Unicode length", async ({ 
     await expect(search).toHaveAttribute("aria-invalid", "true");
   }
 
-  for (const term of ["@😀界", `@ ${"😀".repeat(80)}`, `Maya${" ".repeat(81)}Chen`]) {
+  for (const term of ["@😀界", `@ ${"😀".repeat(80)}`, target.name.replace(" ", " ".repeat(81))]) {
     await search.fill(term);
     await search.press("Enter");
     await expect(alert).toHaveCount(0);
@@ -322,38 +354,119 @@ test("normalises discovery searches before validating Unicode length", async ({ 
   await page.getByRole("button", { name: "Clear search" }).press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  await expect(people.getByRole("listitem")).toHaveCount(5);
+  await expect(people).toHaveCount(0);
 });
 
 test("invalid or cleared picker searches discard the selected participant", async ({ page }, testInfo) => {
   await registerForWorkspace(page);
+  const target = await registerParticipant();
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/chat/new");
   const dialog = page.getByRole("dialog", { name: "New conversation" });
   const search = dialog.getByRole("searchbox");
-  const maya = dialog.getByRole("button", { name: /Maya Chen @mayachen/ });
-  const open = dialog.getByRole("link", { name: "Open conversation" });
+  const result = dialog.getByRole("button", { name: `${target.name} @${target.username}` });
+  const open = dialog.getByRole("button", { name: "Open conversation" });
 
   await expect(dialog.getByRole("button", { name: "Close new conversation" })).toBeFocused();
   for (const invalid of ["@", "@a"]) {
-    await search.fill("  @MAYACHEN  ");
+    await search.fill(`  @${target.username.toUpperCase()}  `);
     await search.press("Enter");
-    await maya.press("Space");
-    await expect(open).toBeVisible();
+    await result.press("Space");
+    await expect(open).toBeDisabled();
 
     await search.fill(invalid);
     await search.press("Enter");
     await expect(dialog.getByRole("alert")).toBeVisible();
-    await expect(maya).toHaveCount(0);
+    await expect(result).toHaveCount(0);
     await expect(open).toHaveCount(0);
   }
   await page.screenshot({ path: testInfo.outputPath("invalid-picker-320.png") });
   await dialog.getByRole("button", { name: "Clear search" }).press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  await expect(dialog.getByRole("status")).toHaveText("Search to find a demo participant.");
+  await expect(dialog.getByRole("status")).toHaveText("Search by name or username to find people on PChat.");
   await expect(open).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close new conversation" }).focus();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL("/chat");
+});
+
+test("cancels superseded search, shows loading and retries a failed request", async ({ page }) => {
+  await registerForWorkspace(page);
+  const slow = await registerParticipant("Slow Result");
+  const fast = await registerParticipant("Fast Result");
+  const searchRoute = "**/users/search?*";
+  const release = Promise.withResolvers<void>();
+  const oldResponse = Promise.withResolvers<void>();
+  let fastAttempts = 0;
+  await page.route(searchRoute, async (route) => {
+    const term = new URL(route.request().url()).searchParams.get("q");
+    if (term === slow.username) {
+      const response = await route.fetch();
+      oldResponse.resolve();
+      await release.promise;
+      await route.fulfill({ response }).catch(() => {});
+      return;
+    }
+    if (term === fast.username && ++fastAttempts === 1) {
+      await route.fulfill({
+        status: 503,
+        headers: {
+          "access-control-allow-origin": "http://localhost:3200",
+          "access-control-allow-credentials": "true",
+        },
+        json: { message: "internal backend detail" },
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto("/chat/discover");
+  const search = page.getByRole("searchbox");
+  const failed = page.waitForEvent("requestfailed", {
+    predicate: (req) => new URL(req.url()).searchParams.get("q") === slow.username,
+  });
+  try {
+    await search.fill(slow.username);
+    await search.press("Enter");
+    await expect(page.getByRole("status")).toHaveText("Searching people…");
+    await oldResponse.promise;
+    await search.fill(fast.username);
+    await search.press("Enter");
+    await failed;
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("PChat is temporarily unavailable.");
+    expect(fastAttempts).toBe(1);
+    await page.getByRole("button", { name: "Retry search" }).click();
+    await expect(page.getByRole("link", { name: `${fast.name} @${fast.username}` })).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+  await expect(page.getByText(slow.name, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "People on PChat" }).getByRole("listitem")).toHaveCount(1);
+  expect(fastAttempts).toBe(2);
+});
+
+test("does not reuse search results after signing into a different account", async ({ page }) => {
+  await registerForWorkspace(page);
+  const other = await registerParticipant();
+  await page.goto("/chat/discover");
+  const search = page.getByRole("searchbox", { name: "Search by name or username" });
+  await search.fill(other.username);
+  await search.press("Enter");
+  await expect(page.getByRole("link", { name: `${other.name} @${other.username}` })).toBeVisible();
+
+  await page.getByRole("button", { name: "Account for Jamie Davis" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/login");
+  await page.getByLabel("Email address").fill(other.email);
+  await page.getByLabel("Password", { exact: true }).fill(other.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/chat");
+  await page.getByRole("link", { name: "Discover", exact: true }).click();
+  await expect(page).toHaveURL("/chat/discover");
+  await expect(page.getByRole("list", { name: "People on PChat" })).toHaveCount(0);
+  await search.fill(other.username);
+  await search.press("Enter");
+  await expect(page.getByRole("status")).toContainText("No one found");
 });
