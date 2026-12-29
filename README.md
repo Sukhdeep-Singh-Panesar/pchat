@@ -22,13 +22,12 @@ PChat is a private messaging application and software engineering learning proje
 
 ## Planned
 
-- Connect the demo profile and user discovery screens to the REST API.
 - Connect the conversation screens to the REST API and add persistent message history.
 - Real-time text delivery through Socket.IO after successful message persistence.
 
 ## Frontend API access
 
-The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. The workspace still uses demo data.
+The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. Settings, Discover, and public profiles use the API. The conversation workspace still uses demo data.
 
 - Server Components pass `serverRequest` to the feature read functions. It uses the optional server-only `AUTH_API_URL`, falling back to `NEXT_PUBLIC_API_URL`. It forwards only the incoming Better Auth session cookie, preserving the signed value. Requests are uncached and reject redirects.
 - Client Components pass `browserRequest` to the same read functions. Browser requests use `NEXT_PUBLIC_API_URL` and `credentials: "include"`. The update and direct-conversation functions send JSON directly from the browser so it can manage the trusted Origin header. Mutations have no automatic retry.
@@ -37,7 +36,7 @@ The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to
 
 The feature functions send only the supported fields and validate the returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. Future screens can handle authorization, missing data, validation, rate limits, and transient failures independently. TanStack Query will manage client-side loading, caching, invalidation, and query cancellation during integration. Its retry policies should distinguish read failures from authorization errors and mutations. React Hooks remain suitable for form drafts and Zustand can be introduced when there is shared UI state to manage.
 
-There is no individual public-profile lookup endpoint. A future discovery flow can use the public profile in search results or the participant returned by a conversation. A direct public-profile URL needs a separately agreed API contract or a defined fallback.
+`GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Conversation creation from these screens is deferred.
 
 ## Integration tests
 
