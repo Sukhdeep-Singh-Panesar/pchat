@@ -3,7 +3,8 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../generated/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { isUserId, type DirectConversationDto } from './conversation.dto';
+import { isUserId } from '../common/user-id';
+import type { DirectConversationDto } from './conversation.dto';
 
 const select = {
   id: true, createdAt: true, updatedAt: true, directKey: true,

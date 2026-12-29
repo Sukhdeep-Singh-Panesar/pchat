@@ -1,15 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
+import { isCuid, isUserId } from '../common/user-id';
 
 export interface DirectConversationDto {
   userId: string;
-}
-
-const cuid = /^c[a-z0-9]{24}$/;
-const authId = /^[A-Za-z0-9]{32}$/;
-const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-
-export function isUserId(id: string) {
-  return authId.test(id) || cuid.test(id) || uuid.test(id);
 }
 
 export function parseDirectConversation(body: unknown): DirectConversationDto {
@@ -24,6 +17,6 @@ export function parseDirectConversation(body: unknown): DirectConversationDto {
 }
 
 export function parseConversationId(id: string) {
-  if (!cuid.test(id)) throw new BadRequestException('Invalid conversation ID.');
+  if (!isCuid(id)) throw new BadRequestException('Invalid conversation ID.');
   return id;
 }
