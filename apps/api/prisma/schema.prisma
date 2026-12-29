@@ -19,6 +19,7 @@ model User {
   sessions                Session[]
   accounts                Account[]
   conversationMemberships ConversationMember[]
+  sentMessages            Message[]
 }
 
 model Session {
@@ -75,6 +76,7 @@ model Conversation {
   createdAt DateTime             @default(now())
   updatedAt DateTime             @updatedAt
   members   ConversationMember[]
+  messages  Message[]
 }
 
 model ConversationMember {
@@ -88,4 +90,19 @@ model ConversationMember {
 
   @@id([conversationId, userId])
   @@index([userId])
+}
+
+model Message {
+  id              String       @id @default(cuid())
+  conversationId  String
+  senderId        String
+  content         String
+  clientMessageId String       @db.Uuid
+  createdAt       DateTime     @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender          User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, senderId, clientMessageId])
+  @@index([conversationId, createdAt, id])
+  @@index([senderId])
 }
