@@ -27,30 +27,88 @@ async function registerParticipant(label = "Maya Chen") {
   }
 }
 
-test("protects direct conversation routes", async ({ page }) => {
-  await page.goto("/chat/demo-maya-chen");
+const conversationApi = "http://localhost:3201/conversations";
+const webOrigin = "http://localhost:3200";
+
+async function seedConversation(page: Page, userId: string) {
+  const response = await page.request.post(`${conversationApi}/direct`, {
+    headers: { Origin: webOrigin }, data: { userId },
+  });
+  expect(response.status()).toBe(201);
+  const conversation: { id: string } = await response.json();
+  return conversation.id;
+}
+
+function waitForCreation(page: Page) {
+  return page.waitForResponse((response) =>
+    response.url() === `${conversationApi}/direct` && response.request().method() === "POST");
+}
+
+test("protects persisted conversation URLs for both participants only", async ({ page, browser }) => {
+  const caller = await registerForWorkspace(page);
+  const other = await registerParticipant();
+  const id = await seedConversation(page, other.id);
+  const path = `/chat/${id}`;
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: other.name })).toBeVisible();
+
+  const context = await browser.newContext();
+  try {
+    const visitor = await context.newPage();
+    await visitor.goto(path);
+    await expect(visitor).toHaveURL("/login");
+
+    await registerAccount(visitor.request, "Unrelated User");
+    const blocked = await visitor.goto(path);
+    expect(blocked?.status()).toBe(404);
+    await expect(visitor.getByRole("heading", { name: "Conversation not found" })).toBeVisible();
+    await expect(visitor.getByText(other.name)).toHaveCount(0);
+
+    const logout = await visitor.request.post("http://localhost:3201/api/auth/sign-out", { headers: { Origin: webOrigin } });
+    expect(logout.ok()).toBe(true);
+    await visitor.goto("/login");
+    await visitor.getByLabel("Email address").fill(other.email);
+    await visitor.getByLabel("Password", { exact: true }).fill(other.password);
+    await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(visitor).toHaveURL("/chat");
+    await visitor.goto(path);
+    await expect(visitor.getByRole("heading", { name: caller.name })).toBeVisible();
+    await expect(visitor.getByRole("link", { name: caller.name, exact: true })).toHaveAttribute("href", path);
+  } finally {
+    await context.close();
+  }
+
+  const cookie = (await page.context().cookies()).find((entry) => entry.name === "better-auth.session_token");
+  if (!cookie) throw new Error("Expected a session cookie");
+  await page.getByRole("button", { name: `Account for ${caller.name}` }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
-  await page.goto("/chat/no-such-conversation");
+  await page.context().addCookies([cookie]);
+  await page.goto(path);
   await expect(page).toHaveURL("/login");
 });
 
 test("filters locally, keeps search across navigation, and handles unknown IDs", async ({ page }) => {
   await registerForWorkspace(page);
+  const first = await registerParticipant();
+  const second = await registerParticipant("Alex Rivera");
+  const id = await seedConversation(page, first.id);
+  await seedConversation(page, second.id);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/chat");
   const search = page.getByRole("searchbox", { name: "Search conversations" });
-  await search.fill("missing sample");
+  await search.fill("no matching participant");
   await expect(page.getByRole("status")).toHaveText("No conversations found.");
-  await search.fill("mAyA");
-  const row = page.getByRole("link", { name: "Maya Chen", exact: true });
-  await expect(page.getByRole("link", { name: "Alex Rivera", exact: true })).toHaveCount(0);
+  await search.fill(`@${first.username.toUpperCase()}`);
+  const row = page.getByRole("link", { name: first.name, exact: true });
+  await expect(page.getByRole("link", { name: second.name, exact: true })).toHaveCount(0);
   await search.focus();
   await page.keyboard.press("Tab");
   await expect(row).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/chat/demo-maya-chen");
+  await expect(page).toHaveURL(`/chat/${id}`);
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(search).toHaveValue("mAyA");
+  await expect(search).toHaveValue(`@${first.username.toUpperCase()}`);
 
   const response = await page.goto("/chat/no-such-conversation");
   expect(response?.status()).toBe(404);
@@ -61,6 +119,8 @@ test("filters locally, keeps search across navigation, and handles unknown IDs",
 
 test("renders responsive list and detail views in both themes", async ({ page }, testInfo) => {
   await registerForWorkspace(page);
+  const target = await registerParticipant();
+  const id = await seedConversation(page, target.id);
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/chat");
   const html = page.locator("html");
@@ -91,9 +151,9 @@ test("renders responsive list and detail views in both themes", async ({ page },
       expect(await overflow()).toBe(false);
       await screenshot(`${width}-${theme}-list`);
 
-      await page.getByRole("link", { name: "Maya Chen", exact: true }).click();
-      await expect(page).toHaveURL("/chat/demo-maya-chen");
-      await expect(detail.getByRole("heading", { name: "Maya Chen" })).toBeVisible();
+      await page.getByRole("link", { name: target.name, exact: true }).click();
+      await expect(page).toHaveURL(`/chat/${id}`);
+      await expect(detail.getByRole("heading", { name: target.name })).toBeVisible();
       if (width === 768) await expect(sidebar).toHaveCSS("width", "280px");
       if (width < 768) await expect(sidebar).toBeHidden();
       expect(await overflow()).toBe(false);
@@ -114,63 +174,40 @@ test("renders responsive list and detail views in both themes", async ({ page },
 });
 
 
-test("shows the selected transcript and keeps drafts local to the conversation", async ({ page }) => {
+test("shows an empty history and keeps drafts local to each persisted conversation", async ({ page }) => {
   await registerForWorkspace(page);
-  await page.setViewportSize({ width: 1280, height: 550 });
-  await page.goto("/chat/demo-maya-chen");
+  const first = await registerParticipant();
+  const second = await registerParticipant("Alex Rivera");
+  const firstId = await seedConversation(page, first.id);
+  const secondId = await seedConversation(page, second.id);
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto(`/chat/${firstId}`);
 
   const history = page.getByRole("region", { name: "Message history" });
   const sidebar = page.getByRole("complementary", { name: "Conversations" });
-  const list = sidebar.getByRole("list");
-  await expect(history.getByText("Today, December 2")).toBeVisible();
-  await expect(history.getByRole("listitem")).toHaveCount(7);
-
-  const incoming = history.getByText(/^Hey Jamie!/);
-  const outgoing = history.getByText(/^I did!/);
-  const incomingBox = await incoming.boundingBox();
-  const outgoingBox = await outgoing.boundingBox();
-  expect(incomingBox!.x).toBeLessThan(outgoingBox!.x);
-
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
   const send = page.getByRole("button", { name: "Send message" });
+  await expect(history).toHaveText("No messages yet.");
+  await expect(history.getByRole("listitem")).toHaveCount(0);
   await composer.fill("First line\nSecond line");
   await expect(composer).toHaveValue("First line\nSecond line");
   await expect(send).toBeDisabled();
 
-  const before = await send.boundingBox();
-  const sidebarScroll = await list.evaluate((element) => element.parentElement!.scrollTop);
-  await history.evaluate((element) => { element.scrollTop = element.scrollHeight; });
-  expect(await history.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  expect(await list.evaluate((element) => element.parentElement!.scrollTop)).toBe(sidebarScroll);
-  expect(await send.boundingBox()).toEqual(before);
-  await list.evaluate((element) => { element.parentElement!.scrollTop = 100; });
-  expect(await list.evaluate((element) => element.parentElement!.scrollTop)).toBeGreaterThan(0);
-
-  await sidebar.getByRole("link", { name: "Alex Rivera", exact: true }).click();
-  await expect(history).toHaveText("No demo messages in this conversation.");
+  await sidebar.getByRole("link", { name: second.name, exact: true }).click();
+  await expect(page).toHaveURL(`/chat/${secondId}`);
+  await expect(history).toHaveText("No messages yet.");
   await expect(composer).toHaveValue("");
-  await sidebar.getByRole("link", { name: "Maya Chen", exact: true }).click();
-  await expect(history.getByRole("listitem")).toHaveCount(7);
+  await sidebar.getByRole("link", { name: first.name, exact: true }).click();
   await expect(composer).toHaveValue("");
-});
 
-test("wraps multiline and unbroken message text on a narrow screen", async ({ page }) => {
-  await registerForWorkspace(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/chat/demo-maya-chen");
-  const message = page.getByRole("region", { name: "Message history" }).getByRole("listitem").first().locator("p");
-  await expect(message).toHaveText(/^Hey Jamie!/);
-  const height = (await message.boundingBox())!.height;
-  await message.evaluate((element) => {
-    element.textContent = `First line\n${"unbroken".repeat(60)}\nLast line`;
-  });
-  expect((await message.boundingBox())!.height).toBeGreaterThan(height);
-  expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await composer.fill(`First line\n${"unbroken".repeat(60)}\nLast line`);
+  await expect(send).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("protects all people and settings routes", async ({ page }) => {
-  for (const path of ["/chat/discover", "/chat/discover/demo-user-maya-chen", "/chat/settings", "/chat/new"]) {
+  for (const path of ["/chat/discover", `/chat/discover/${randomUUID()}`, "/chat/settings", "/chat/new"]) {
     await page.goto(path);
     await expect(page).toHaveURL("/login");
   }
@@ -207,22 +244,62 @@ test("searches registered users and navigates to guarded public profiles", async
   await expect(page.getByRole("heading", { name: target.name })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: target.name })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start conversation", exact: true })).toBeDisabled();
   await expect(page.getByText(target.email)).toHaveCount(0);
 
-  await page.goto("/chat/demo-maya-chen");
+  const fromProfile = waitForCreation(page);
+  await page.getByRole("button", { name: "Start conversation", exact: true }).click();
+  const created = await fromProfile;
+  expect(created.status()).toBe(201);
+  expect(created.request().postDataJSON()).toEqual({ userId: target.id });
+  expect(await created.request().headerValue("origin")).toBe(webOrigin);
+  expect(await created.request().headerValue("cookie")).toContain("better-auth.session_token=");
+  expect(await created.headerValue("access-control-allow-origin")).toBe(webOrigin);
+  expect(await created.headerValue("access-control-allow-credentials")).toBe("true");
+  const { id }: { id: string } = await created.json();
+  await expect(page).toHaveURL(`/chat/${id}`);
+  await expect(page.getByRole("link", { name: target.name, exact: true })).toHaveAttribute("aria-current", "page");
+
   const options = page.getByRole("button", { name: "Conversation options" });
   await options.focus();
   await options.press("Enter");
-  const profile = page.getByRole("button", { name: "View public profile (unavailable)" });
+  const profile = page.getByRole("link", { name: "View public profile" });
   await expect(profile).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(options).toBeFocused();
   await expect(profile).toHaveCount(0);
   await options.press("Enter");
-  await expect(profile).toBeDisabled();
-  await profile.press("Enter");
-  await expect(page).toHaveURL("/chat/demo-maya-chen");
+  await profile.click();
+  await expect(page).toHaveURL(`/chat/discover/${target.id}`);
+  await page.goBack();
+  await expect(page).toHaveURL(`/chat/${id}`);
+
+  await page.goto("/chat/discover");
+  await submit(target.username);
+  const fromDiscover = waitForCreation(page);
+  await page.getByRole("button", { name: `Start conversation with ${target.name}` }).click();
+  const reused = await fromDiscover;
+  expect(reused.status()).toBe(200);
+  expect((await reused.json()).id).toBe(id);
+  await expect(page).toHaveURL(`/chat/${id}`);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: target.name })).toBeVisible();
+
+  await page.getByRole("button", { name: `Account for ${caller.name}` }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL("/login");
+  await page.getByLabel("Email address").fill(caller.email);
+  await page.getByLabel("Password", { exact: true }).fill(caller.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL("/chat");
+  await expect(page.getByRole("link", { name: target.name, exact: true })).toHaveAttribute("href", `/chat/${id}`);
+
+  await page.goto(`/chat/discover/${caller.id}`);
+  await expect(page.getByRole("heading", { name: caller.name })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start conversation" })).toHaveCount(0);
+  const self = await page.request.post(`${conversationApi}/direct`, {
+    headers: { Origin: webOrigin }, data: { userId: caller.id },
+  });
+  expect(self.status()).toBe(400);
   for (const id of ["unknown", "me", "search", randomUUID()]) {
     await page.goto(`/chat/discover/${id}`);
     await expect(page.getByRole("heading", { name: "Profile not found" })).toBeVisible();
@@ -239,9 +316,13 @@ test("picks a registered participant, validates a persisted display name and swi
   await search.fill(target.username);
   await search.press("Enter");
   await page.getByRole("button", { name: `${target.name} @${target.username}` }).click();
-  await expect(page.getByRole("button", { name: "Open conversation" })).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL("/chat");
+  const posted = waitForCreation(page);
+  await page.getByRole("button", { name: "Open conversation" }).click();
+  const response = await posted;
+  expect(response.status()).toBe(201);
+  const { id }: { id: string } = await response.json();
+  await expect(page).toHaveURL(`/chat/${id}`);
+  await expect(page.getByRole("link", { name: target.name, exact: true })).toBeVisible();
 
   const account = page.getByRole("button", { name: "Account for Jamie Davis" });
   await account.focus();
@@ -275,6 +356,7 @@ test("picks a registered participant, validates a persisted display name and swi
 test("captures discovery and profile screens at each responsive width", async ({ page }, testInfo) => {
   await registerForWorkspace(page);
   const target = await registerParticipant();
+  const id = await seedConversation(page, target.id);
   await page.goto("/chat");
   const capture = async (name: string) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -313,7 +395,7 @@ test("captures discovery and profile screens at each responsive width", async ({
       await page.getByRole("button", { name: "Save changes" }).blur();
       await capture(`updated-${suffix}`);
       await page.getByRole("button", { name: "System", exact: true }).click();
-      await page.goto("/chat/demo-maya-chen");
+      await page.goto(`/chat/${id}`);
       await page.getByRole("button", { name: "Conversation options" }).click();
       await capture(`menu-${suffix}`);
     }
@@ -372,7 +454,7 @@ test("invalid or cleared picker searches discard the selected participant", asyn
     await search.fill(`  @${target.username.toUpperCase()}  `);
     await search.press("Enter");
     await result.press("Space");
-    await expect(open).toBeDisabled();
+    await expect(open).toBeEnabled();
 
     await search.fill(invalid);
     await search.press("Enter");
@@ -447,9 +529,11 @@ test("cancels superseded search, shows loading and retries a failed request", as
   expect(fastAttempts).toBe(2);
 });
 
-test("does not reuse search results after signing into a different account", async ({ page }) => {
+test("does not reuse search results or conversations after signing into a different account", async ({ page }) => {
   await registerForWorkspace(page);
   const other = await registerParticipant();
+  const existingContact = await registerParticipant("Existing Contact");
+  await seedConversation(page, existingContact.id);
   await page.goto("/chat/discover");
   const search = page.getByRole("searchbox", { name: "Search by name or username" });
   await search.fill(other.username);
@@ -463,10 +547,104 @@ test("does not reuse search results after signing into a different account", asy
   await page.getByLabel("Password", { exact: true }).fill(other.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("/chat");
+  const sidebar = page.getByRole("complementary", { name: "Conversations" });
+  await expect(sidebar.getByRole("status")).toHaveText("No conversations yet.");
+  await expect(sidebar.getByRole("link", { name: existingContact.name, exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Discover", exact: true }).click();
   await expect(page).toHaveURL("/chat/discover");
   await expect(page.getByRole("list", { name: "People on PChat" })).toHaveCount(0);
   await search.fill(other.username);
   await search.press("Enter");
   await expect(page.getByRole("status")).toContainText("No one found");
+});
+
+test("distinguishes loading, failed and empty conversation lists", async ({ page }, testInfo) => {
+  await registerForWorkspace(page);
+  const release = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route(conversationApi, async (route) => {
+    if (++attempts === 1) {
+      await release.promise;
+      await route.fulfill({
+        status: 503,
+        headers: { "access-control-allow-origin": webOrigin, "access-control-allow-credentials": "true" },
+        json: { message: "private backend detail" },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto("/chat");
+  const sidebar = page.getByRole("complementary", { name: "Conversations" });
+  try {
+    await expect(sidebar.getByRole("status")).toHaveText("Loading conversations…");
+  } finally {
+    release.resolve();
+  }
+  await expect(sidebar.getByRole("alert")).toHaveText("PChat is temporarily unavailable.");
+  expect(attempts).toBe(1);
+  await sidebar.getByRole("button", { name: "Retry conversations" }).click();
+  await expect(sidebar.getByRole("status")).toHaveText("No conversations yet.");
+  await page.screenshot({ path: testInfo.outputPath("conversation-list-empty.png") });
+  expect(attempts).toBe(2);
+});
+
+test("hands off a timed-out creation to a deliberate retry without duplicate writes", async ({ page }) => {
+  await registerForWorkspace(page);
+  const target = await registerParticipant();
+  const profileUrl = `/chat/discover/${target.id}`;
+  await page.goto(profileUrl);
+
+  const start = page.getByRole("button", { name: "Start conversation", exact: true });
+  const committed = Promise.withResolvers<{ status: number; id: string }>();
+  const release = Promise.withResolvers<void>();
+  let attempts = 0;
+  await page.route(`${conversationApi}/direct`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts++;
+    if (attempts === 1) {
+      await route.fulfill({
+        status: 403,
+        headers: { "access-control-allow-origin": webOrigin, "access-control-allow-credentials": "true" },
+        json: { message: "private backend detail" },
+      });
+    } else if (attempts === 2) {
+      const response = await route.fetch();
+      committed.resolve({ status: response.status(), id: (await response.json()).id });
+      await release.promise;
+      await route.abort().catch(() => {});
+    } else {
+      await route.continue();
+    }
+  });
+
+  await start.click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("You do not have access to this action.");
+  await expect(page).toHaveURL(profileUrl);
+  expect(attempts).toBe(1);
+
+  let saved: { status: number; id: string };
+  try {
+    await start.click();
+    const pending = page.getByRole("button", { name: "Opening conversation…" });
+    await expect(pending).toBeDisabled();
+    await pending.evaluate((button: HTMLButtonElement) => button.click());
+    saved = await committed.promise;
+    expect(saved.status).toBe(201);
+    await expect(page.getByRole("main").getByRole("alert"))
+      .toContainText("Couldn’t confirm the conversation", { timeout: 10_000 });
+    await expect(page).toHaveURL(profileUrl);
+    expect(attempts).toBe(2);
+  } finally {
+    release.resolve();
+  }
+
+  const retried = waitForCreation(page);
+  await start.click();
+  const response = await retried;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).id).toBe(saved.id);
+  await expect(page).toHaveURL(`/chat/${saved.id}`);
+  await expect(page.getByRole("link", { name: target.name, exact: true })).toHaveAttribute("href", `/chat/${saved.id}`);
+  expect(attempts).toBe(3);
 });
