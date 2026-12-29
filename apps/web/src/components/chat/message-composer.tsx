@@ -32,7 +32,7 @@ export function MessageComposer() {
           <ThemedArtwork path="/chat/send" size={24} />
         </Button>
       </div>
-      <p id={hintId} className="sr-only md:not-sr-only md:mt-2 md:text-xs md:leading-[18px] md:text-muted-foreground">Sending is unavailable in the demo.</p>
+      <p id={hintId} className="mt-2 text-xs leading-[18px] text-muted-foreground">Sending messages isn’t available yet.</p>
     </div>
   );
 }
