@@ -750,4 +750,100 @@ test("hands off a timed-out creation to a deliberate retry without duplicate wri
   await expect(page).toHaveURL(`/chat/${saved.id}`);
   await expect(page.getByRole("link", { name: target.name, exact: true })).toHaveAttribute("href", `/chat/${saved.id}`);
   expect(attempts).toBe(3);
+
+
 });
+
+
+test("delivers real-time messages between participants without duplicates", async ({ page, browser }) => {
+  const caller = await registerForWorkspace(page);
+  const participant = await registerParticipant("Realtime Participant");
+  const conversationId = await seedConversation(page, participant.id);
+  const path = `/chat/${conversationId}`;
+
+  const otherPage = await browser.newPage();
+
+  try {
+    const senderSocket = page.waitForEvent("websocket", {
+      predicate: (socket) => socket.url().includes("/socket.io/"),
+    });
+
+    await page.goto(path);
+    await senderSocket;
+
+    await otherPage.goto("/login");
+    await otherPage.getByLabel("Email address").fill(participant.email);
+    await otherPage.getByLabel("Password", { exact: true }).fill(participant.password);
+    await otherPage.getByRole("button", {
+      name: "Sign in",
+      exact: true,
+    }).click();
+
+    await expect(otherPage).toHaveURL("/chat");
+
+    const recipientSocket = otherPage.waitForEvent("websocket", {
+      predicate: (socket) => socket.url().includes("/socket.io/"),
+    });
+
+    await otherPage.goto(path);
+    const socket = await recipientSocket;
+
+    const senderHistory = page.getByRole("region", {
+      name: "Message history",
+    });
+
+    const recipientHistory = otherPage.getByRole("region", {
+      name: "Message history",
+    });
+
+    await expect(senderHistory).toHaveText("No messages yet.");
+    await expect(recipientHistory).toHaveText("No messages yet.");
+
+    const incomingFrame = socket.waitForEvent("framereceived", {
+      predicate: (frame) =>
+          frame.payload.toString().includes("message:created") &&
+          frame.payload.toString().includes("Hello in real time"),
+    });
+
+    const composer = page.getByRole("textbox", {
+      name: "Message",
+      exact: true,
+    });
+
+    await composer.fill("Hello in real time");
+    await composer.press("Enter");
+
+    await incomingFrame;
+
+    await expect(
+        recipientHistory.getByText("Hello in real time", { exact: true }),
+    ).toBeVisible();
+
+    await expect(composer).toHaveValue("");
+
+    await expect(senderHistory.getByRole("listitem")).toHaveCount(1);
+    await expect(recipientHistory.getByRole("listitem")).toHaveCount(1);
+
+    const recipientComposer = otherPage.getByRole("textbox", {
+      name: "Message",
+      exact: true,
+    });
+
+    await recipientComposer.fill("Real-time reply");
+    await recipientComposer.press("Enter");
+
+    await expect(
+        senderHistory.getByText("Real-time reply", { exact: true }),
+    ).toBeVisible();
+
+    await expect(recipientComposer).toHaveValue("");
+
+    await expect(senderHistory.getByRole("listitem")).toHaveCount(2);
+    await expect(recipientHistory.getByRole("listitem")).toHaveCount(2);
+
+    expect(caller.id).not.toBe(participant.id);
+  } finally {
+    await otherPage.close();
+  }
+});
+
