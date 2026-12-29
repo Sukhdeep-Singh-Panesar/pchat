@@ -5,6 +5,8 @@ import { Test } from '@nestjs/testing';
 import { ConversationsService } from '../conversations/conversations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagesService } from './messages.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+
 
 describe('MessagesService', () => {
   const senderId = 'sender';
@@ -17,10 +19,15 @@ describe('MessagesService', () => {
   const updateMany = jest.fn<() => Promise<{ count: number }>>();
   const db = { message: { createManyAndReturn, findUniqueOrThrow }, conversation: { updateMany } };
   const transaction = jest.fn(async (operation: (tx: typeof db) => Promise<unknown>) => operation(db));
+  const broadcastMessage =
+      jest.fn<RealtimeGateway['broadcastMessage']>();
+
   let service: MessagesService;
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    broadcastMessage.mockReset();
+    broadcastMessage.mockResolvedValue(undefined);
     findOne.mockResolvedValue({
       id: conversationId, createdAt: new Date(), updatedAt: new Date(),
       participant: { id: 'other', username: 'other', name: 'Other', image: null },
@@ -32,8 +39,18 @@ describe('MessagesService', () => {
     const module = await Test.createTestingModule({
       providers: [
         MessagesService,
-        { provide: PrismaService, useValue: { $transaction: transaction } },
-        { provide: ConversationsService, useValue: { findOne } },
+        {
+          provide: PrismaService,
+          useValue: { $transaction: transaction },
+        },
+        {
+          provide: ConversationsService,
+          useValue: { findOne },
+        },
+        {
+          provide: RealtimeGateway,
+          useValue: { broadcastMessage },
+        },
       ],
     }).compile();
     service = module.get(MessagesService);
@@ -67,4 +84,47 @@ describe('MessagesService', () => {
     await expect(service.send(senderId, conversationId, dto)).rejects.toBeInstanceOf(ForbiddenException);
     expect(createManyAndReturn).not.toHaveBeenCalled();
   });
+
+
+  it('broadcasts a newly persisted message to both participants', async () => {
+    await service.send(senderId, conversationId, dto);
+
+    expect(broadcastMessage).toHaveBeenCalledTimes(1);
+    expect(broadcastMessage).toHaveBeenCalledWith(
+        message,
+        [senderId, 'other'],
+    );
+  });
+
+  it('does not broadcast duplicate messages', async () => {
+    createManyAndReturn.mockResolvedValue([]);
+
+    await service.send(senderId, conversationId, dto);
+
+    expect(broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not broadcast when authorization fails', async () => {
+    findOne.mockRejectedValue(new ForbiddenException());
+
+    await expect(
+        service.send(senderId, conversationId, dto),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it('returns the persisted message even when broadcasting fails', async () => {
+    broadcastMessage.mockRejectedValue(
+        new Error('Socket unavailable'),
+    );
+
+    await expect(
+        service.send(senderId, conversationId, dto),
+    ).resolves.toEqual({
+      created: true,
+      message,
+    });
+  });
+
 });

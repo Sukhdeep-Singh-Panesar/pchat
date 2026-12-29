@@ -1,8 +1,15 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { ConversationsService } from '../conversations/conversations.service';
 import { Prisma } from '../generated/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import type { SendMessageDto } from './message.dto';
 
 const messageFields = {
@@ -17,51 +24,114 @@ const pageSize = 30;
 
 @Injectable()
 export class MessagesService {
+  private readonly logger = new Logger(MessagesService.name);
+
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly conversations: ConversationsService,
+      private readonly prisma: PrismaService,
+      private readonly conversations: ConversationsService,
+      private readonly realtime: RealtimeGateway,
   ) {}
 
-  async send(senderId: string, conversationId: string, { content, clientMessageId }: SendMessageDto) {
+
+  async send(
+      senderId: string,
+      conversationId: string,
+      { content, clientMessageId }: SendMessageDto,
+  ) {
     try {
-      return await this.prisma.$transaction(async (db) => {
-        await this.conversations.findOne(senderId, conversationId, db);
-        const key = { conversationId, senderId, clientMessageId };
+      const result = await this.prisma.$transaction(
+          async (db) => {
+            const conversation = await this.conversations.findOne(
+                senderId,
+                conversationId,
+                db,
+            );
 
-        // PostgreSQL resolves concurrent retries using the unique key without aborting the transaction.
-        const [created] = await db.message.createManyAndReturn({
-          data: { ...key, content },
-          skipDuplicates: true,
-          select: messageFields,
-        });
+            const key = {
+              conversationId,
+              senderId,
+              clientMessageId,
+            };
 
-        if (created) {
-          // The condition is rechecked after concurrent row updates. Older sends cannot rewind activity.
-          await db.conversation.updateMany({
-            where: { id: conversationId, updatedAt: { lt: created.createdAt } },
-            data: { updatedAt: created.createdAt },
-          });
-          return { created: true, message: created };
+            const [created] = await db.message.createManyAndReturn({
+              data: { ...key, content },
+              skipDuplicates: true,
+              select: messageFields,
+            });
+
+            if (created) {
+              await db.conversation.updateMany({
+                where: {
+                  id: conversationId,
+                  updatedAt: { lt: created.createdAt },
+                },
+                data: { updatedAt: created.createdAt },
+              });
+
+              return {
+                created: true,
+                message: created,
+                participantIds: [
+                  senderId,
+                  conversation.participant.id,
+                ],
+              };
+            }
+
+            const existing = await db.message.findUniqueOrThrow({
+              where: {
+                conversationId_senderId_clientMessageId: key,
+              },
+              select: messageFields,
+            });
+
+            if (existing.content !== content) {
+              throw new ConflictException(
+                  'This clientMessageId already belongs to different content.',
+              );
+            }
+
+            return {
+              created: false,
+              message: existing,
+              participantIds: [],
+            };
+          },
+          {
+            isolationLevel:
+            Prisma.TransactionIsolationLevel.ReadCommitted,
+          },
+      );
+
+      if (result.created) {
+        try {
+          await this.realtime.broadcastMessage(
+              result.message,
+              result.participantIds,
+          );
+        } catch {
+          this.logger.warn('Real-time message delivery failed.');
         }
-
-        // This statement sees the winning insert after it commits at Read Committed.
-        const existing = await db.message.findUniqueOrThrow({
-          where: { conversationId_senderId_clientMessageId: key },
-          select: messageFields,
-        });
-        if (existing.content !== content) {
-          throw new ConflictException('This clientMessageId already belongs to different content.');
-        }
-        return { created: false, message: existing };
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError &&
-          (error.code === 'P2003' || error.code === 'P2025')) {
-        throw new NotFoundException('Conversation or message no longer exists.');
       }
+
+      return {
+        created: result.created,
+        message: result.message,
+      };
+    } catch (error) {
+      if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          (error.code === 'P2003' || error.code === 'P2025')
+      ) {
+        throw new NotFoundException(
+            'Conversation or message no longer exists.',
+        );
+      }
+
       throw error;
     }
   }
+
 
   history(callerId: string, conversationId: string, before?: string) {
     return this.prisma.$transaction(async (db) => {

@@ -8,7 +8,7 @@ import { AppModule } from '../src/app.module';
 import { ConversationsService } from '../src/conversations/conversations.service';
 import { MessagesService } from '../src/messages/messages.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-
+import { RealtimeGateway } from '../src/realtime/realtime.gateway';
 const origin = 'http://localhost:3200';
 const payload = (content = 'Hello!') => ({ content, clientMessageId: randomUUID() });
 
@@ -191,7 +191,11 @@ describe('Persistent messages', () => {
     const extended = prisma.$extends({
       query: { conversation: { updateMany() { throw new Error('Test activity failure'); } } },
     });
-    const service = new MessagesService(extended as unknown as PrismaService, app.get(ConversationsService));
+    const service = new MessagesService(
+        extended as unknown as PrismaService,
+        app.get(ConversationsService),
+        app.get(RealtimeGateway),
+    );
     const dto = payload('Roll back this message');
     await prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date('2026-01-01') } });
     await expect(service.send(first.id, conversationId, dto)).rejects.toThrow('Test activity failure');
