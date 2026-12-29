@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ThemedArtwork } from "@/components/themed-artwork";
 import { Button } from "@/components/ui/button";
 
-import type { ConversationParticipant } from "./demo-conversations";
+import type { ConversationParticipant } from "@/lib/api/contracts";
+import { encodeResourceId } from "@/lib/api/transport";
 import { InitialsAvatar } from "./initials-avatar";
 import { WorkspacePopover } from "./workspace-popover";
 import styles from "./message-workspace.module.css";
@@ -23,8 +24,8 @@ export function ChatHeader({ participant }: { participant: ConversationParticipa
       </div>
       <WorkspacePopover label="Conversation options" trigger={<ThemedArtwork path="/chat/more" size={20} />}>
         <p className="break-words font-medium">{participant.name}</p>
-        <Button type="button" variant="ghost" aria-disabled="true" className="h-11 w-full opacity-60">
-          View public profile (unavailable)
+        <Button asChild variant="ghost" className="h-11 w-full">
+          <Link href={`/chat/discover/${encodeResourceId(participant.id)}`} prefetch={false}>View public profile</Link>
         </Button>
       </WorkspacePopover>
     </header>

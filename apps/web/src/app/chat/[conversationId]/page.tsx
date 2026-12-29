@@ -1,13 +1,17 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ChatHeader } from "@/components/chat/chat-header";
-import { demoConversations } from "@/components/chat/demo-conversations";
-import { demoMessages, demoToday, demoViewerId } from "@/components/chat/demo-messages";
 import { MessageComposer } from "@/components/chat/message-composer";
 import { MessageList } from "@/components/chat/message-list";
 import messageStyles from "@/components/chat/message-workspace.module.css";
 import styles from "@/components/chat/workspace.module.css";
 import { SessionUnavailable } from "@/components/session-unavailable";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import type { DirectConversation } from "@/lib/api/contracts";
+import { getConversation } from "@/lib/api/conversations";
+import { ApiError } from "@/lib/api/errors";
+import { serverRequest } from "@/lib/api/server";
 
 import { checkChatSession } from "../session";
 
@@ -18,19 +22,31 @@ export default async function ConversationPage({ params }: PageProps<"/chat/[con
   }
 
   const { conversationId } = await params;
-  const conversation = demoConversations.find(({ id }) => id === conversationId);
-  if (!conversation) notFound();
+  let conversation: DirectConversation;
+  try {
+    conversation = await getConversation(serverRequest, conversationId);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.kind === "unauthenticated") redirect("/login");
+    if (["validation", "forbidden", "not-found"].includes(error.kind)) notFound();
 
-  const messages = demoMessages.filter((message) => message.conversationId === conversation.id);
+    return (
+      <main data-chat-detail className={`${styles.main} min-w-0 flex-1 items-center justify-center p-6`}>
+        <div className="grid w-full max-w-md gap-4">
+          <Alert variant="destructive">
+            <AlertTitle>Couldn’t open this conversation</AlertTitle>
+            <AlertDescription>{error.message}</AlertDescription>
+          </Alert>
+          <form method="get"><Button type="submit" variant="outline">Try again</Button></form>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main data-chat-detail className={`${styles.main} ${messageStyles.detail} min-w-0 flex-1 flex-col`}>
       <ChatHeader participant={conversation.participant} />
-      <MessageList
-        messages={messages}
-        participant={conversation.participant}
-        viewerId={demoViewerId}
-        today={demoToday}
-      />
+      <MessageList messages={[]} participant={conversation.participant} viewerId={session.userId} />
       <MessageComposer key={conversation.id} />
     </main>
   );

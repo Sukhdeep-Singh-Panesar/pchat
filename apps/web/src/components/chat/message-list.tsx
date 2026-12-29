@@ -1,14 +1,14 @@
-import type { ConversationParticipant } from "./demo-conversations";
+import type { ConversationParticipant } from "@/lib/api/contracts";
 import type { DemoMessage } from "./demo-messages";
 import { MessageBubble } from "./message-bubble";
 import { MessageDateSeparator } from "./message-date-separator";
 import styles from "./message-workspace.module.css";
 
-export function MessageList({ messages, participant, viewerId, today }: {
+export function MessageList({ messages, participant, viewerId, today = new Date().toISOString().slice(0, 10) }: {
   messages: readonly DemoMessage[];
   participant: ConversationParticipant;
   viewerId: string;
-  today: string;
+  today?: string;
 }) {
   const days = new Map<string, DemoMessage[]>();
   for (const message of messages) {
@@ -20,7 +20,7 @@ export function MessageList({ messages, participant, viewerId, today }: {
 
   return (
     <section aria-label="Message history" tabIndex={0} className={styles.history}>
-      {days.size === 0 && <p className="text-center text-sm text-muted-foreground">No demo messages in this conversation.</p>}
+      {days.size === 0 && <p className="text-center text-sm text-muted-foreground">No messages yet.</p>}
       {Array.from(days, ([day, entries]) => (
         <div key={day} className={styles.day}>
           <MessageDateSeparator day={day} today={today} />
