@@ -24,6 +24,7 @@ describe('MessagesService', () => {
     findOne.mockResolvedValue({
       id: conversationId, createdAt: new Date(), updatedAt: new Date(),
       participant: { id: 'other', username: 'other', name: 'Other', image: null },
+      latestMessage: null,
     });
     createManyAndReturn.mockResolvedValue([message]);
     findUniqueOrThrow.mockResolvedValue(message);

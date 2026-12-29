@@ -54,7 +54,7 @@ describe('Direct conversations', () => {
     expect(row.members.map(m => m.userId).sort()).toEqual([a.id, b.id].sort());
     const expected = {
       id: row.id, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
-      participant: b.profile,
+      participant: b.profile, latestMessage: null,
     };
     expect(body).toEqual(expected);
     await direct(a, b.id).expect(200, expected);

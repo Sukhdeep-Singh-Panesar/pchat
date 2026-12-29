@@ -84,6 +84,11 @@ describe('Persistent messages', () => {
 
     const conversation = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
     expect(conversation.updatedAt).toEqual(row.createdAt);
+    const sidebar = await http().get('/conversations').set('Cookie', first.cookie).expect(200);
+    expect(sidebar.body[0].latestMessage).toEqual({
+      senderId: first.id, content, createdAt: row.createdAt.toISOString(),
+    });
+    expect(Object.keys(sidebar.body[0]).sort()).toEqual(['createdAt', 'id', 'latestMessage', 'participant', 'updatedAt']);
     for (const member of [first, second]) {
       await get(member).expect(200, { messages: [body], nextCursor: null });
     }
@@ -93,6 +98,28 @@ describe('Persistent messages', () => {
     const unchanged = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
     expect(unchanged.updatedAt).toEqual(conversation.updatedAt);
     expect(await prisma.message.count({ where: { conversationId } })).toBe(1);
+  });
+
+  it('returns only each latest preview and keeps the list ordered by conversation activity', async () => {
+    const firstParticipant = await register();
+    const secondParticipant = await register();
+    const firstConversation = await createPair(first, firstParticipant);
+    const secondConversation = await createPair(first, secondParticipant);
+    await prisma.conversation.update({
+      where: { id: secondConversation }, data: { updatedAt: new Date('2026-01-01T00:00:00.000Z') },
+    });
+    const sent = await post(first, firstConversation).send(payload('Latest preview')).expect(201);
+
+    const { body } = await http().get('/conversations').set('Cookie', first.cookie).expect(200);
+    const firstIndex = body.findIndex((item: { id: string }) => item.id === firstConversation);
+    const secondIndex = body.findIndex((item: { id: string }) => item.id === secondConversation);
+    expect(firstIndex).toBeGreaterThanOrEqual(0);
+    expect(secondIndex).toBeGreaterThan(firstIndex);
+    expect(body[firstIndex].latestMessage).toEqual({
+      senderId: first.id, content: 'Latest preview', createdAt: sent.body.createdAt,
+    });
+    expect(body[secondIndex].latestMessage).toBeNull();
+    expect(Object.keys(body[firstIndex].latestMessage).sort()).toEqual(['content', 'createdAt', 'senderId']);
   });
 
   it('rejects anonymous, forged and revoked sessions on both routes', async () => {
