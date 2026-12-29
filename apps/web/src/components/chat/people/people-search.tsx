@@ -8,6 +8,7 @@ import { ThemedArtwork } from "@/components/themed-artwork";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
+import { StartConversationButton } from "../start-conversation-button";
 import { InitialsAvatar } from "../initials-avatar";
 import { browserRequest } from "@/lib/api/browser";
 import type { PublicUserProfile } from "@/lib/api/contracts";
@@ -123,11 +124,11 @@ export function PeopleSearch({ picker = false }: { picker?: boolean }) {
                   <Link className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring lg:gap-4" href={`/chat/discover/${encodeResourceId(person.id)}`} prefetch={false}>
                     <PersonIdentity person={person} />
                   </Link>
-                  <Button type="button" disabled variant="outline" aria-label={`Start conversation with ${person.name} (unavailable)`}
+                  <StartConversationButton userId={person.id} label={`Start conversation with ${person.name}`} outline
                     className="size-11 border-transparent bg-transparent dark:bg-transparent lg:h-11 lg:w-44 lg:border-border dark:lg:bg-input">
                     <span className="lg:hidden"><ThemedArtwork path="/chat/messages" size={20} /></span>
                     <span className="hidden lg:inline">Start conversation</span>
-                  </Button>
+                  </StartConversationButton>
                 </>
               )}
             </li>
@@ -159,8 +160,7 @@ export function PeopleSearch({ picker = false }: { picker?: boolean }) {
       )}
       {selected && (
         <div className="mt-7 grid gap-6 lg:mt-5 lg:gap-5">
-          <p className="text-xs text-muted-foreground">Starting a conversation is temporarily unavailable.</p>
-          <Button type="button" disabled className="h-11 w-full">Open conversation</Button>
+          <StartConversationButton key={selected.id} userId={selected.id} label="Open conversation" replace className="h-11 w-full" />
         </div>
       )}
       {!picker && <p className="mt-8 hidden text-xs text-muted-foreground lg:block">Only public profiles appear here. Your email stays private.</p>}
