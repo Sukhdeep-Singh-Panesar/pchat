@@ -87,7 +87,7 @@ describe('Better Auth HTTP routes', () => {
       await authenticated().query({ q: key + suffix }).expect(200, expected);
     });
 
-    it.each(['😀界', '😀'.repeat(80)])('accepts Unicode boundaries with no matches for %s', async (q) => {
+    it.each(['😀界', key + '😀'.repeat(80 - key.length)])('accepts Unicode boundaries with no matches for %s', async (q) => {
       await authenticated().query({ q }).expect(200, []);
     });
 
