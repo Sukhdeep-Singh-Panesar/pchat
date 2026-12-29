@@ -89,8 +89,8 @@ export class ConversationsService {
     return rows.map(row => publicConversation(row, caller)).filter(item => item !== null);
   }
 
-  async findOne(caller: string, id: string) {
-    const row = await this.prisma.conversation.findUnique({ where: { id }, select });
+  async findOne(caller: string, id: string, db: Pick<Prisma.TransactionClient, 'conversation'> = this.prisma) {
+    const row = await db.conversation.findUnique({ where: { id }, select });
     if (!row) throw new NotFoundException();
     if (!row.members.some(({ user }) => user.id === caller)) throw new ForbiddenException();
     const conversation = publicConversation(row, caller);
