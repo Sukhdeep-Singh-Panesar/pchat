@@ -15,19 +15,19 @@ PChat is a private messaging application and software engineering learning proje
 - **Authentication screens** at `/login` and `/register` use the existing Better Auth client to call the NestJS API. The forms support password visibility, loading and error states, and password confirmation on registration.
 - **Registration validation** requires a non-blank display name, a username containing only letters, numbers, or underscores, and a password of at least 12 characters. The API trims and lowercases usernames before storing them. PostgreSQL enforces username uniqueness. The password minimum applies to new registrations, so existing accounts can still sign in.
 - **Server-side session verification** forwards the incoming Better Auth session cookie from Next.js to the API’s `get-session` endpoint. Verification bypasses the session cookie cache and uses uncached requests. The frontend keeps session tokens out of client component props.
-- **Protected routes** redirect guests from `/chat` to `/login` and signed-in users from `/login` or `/register` to `/chat`. The protected chat workspace supports demo conversations, discovery, and settings alongside real sign-out. When the API cannot verify a session, the guarded page shows a retry state.
+- **Protected routes** redirect guests from `/chat` to `/login` and signed-in users from `/login` or `/register` to `/chat`. The protected chat workspace supports persisted direct conversations, discovery, and settings alongside real sign-out. When the API cannot verify a session, the guarded page shows a retry state.
 - **Responsive light and dark themes** use the Graphite & Emerald palette and support the system appearance setting.
 - **Direct conversation API** creates or reuses a private pair and lets members list and retrieve conversations.
 - **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication and protected routes. The API and browser end-to-end suites use an isolated PostgreSQL instance.
 
 ## Planned
 
-- Connect the conversation screens to the REST API and add persistent message history.
+- Add persistent message history and enable the message composer.
 - Real-time text delivery through Socket.IO after successful message persistence.
 
 ## Frontend API access
 
-The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. Settings, Discover, and public profiles use the API. The conversation workspace still uses demo data.
+The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. Settings, Discover, public profiles, and direct conversations use the API. Conversations show an empty message history until message persistence is implemented.
 
 - Server Components pass `serverRequest` to the feature read functions. It uses the optional server-only `AUTH_API_URL`, falling back to `NEXT_PUBLIC_API_URL`. It forwards only the incoming Better Auth session cookie, preserving the signed value. Requests are uncached and reject redirects.
 - Client Components pass `browserRequest` to the same read functions. Browser requests use `NEXT_PUBLIC_API_URL` and `credentials: "include"`. The update and direct-conversation functions send JSON directly from the browser so it can manage the trusted Origin header. Mutations have no automatic retry.
@@ -36,7 +36,7 @@ The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to
 
 The feature functions send only the supported fields and validate the returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. Future screens can handle authorization, missing data, validation, rate limits, and transient failures independently. TanStack Query will manage client-side loading, caching, invalidation, and query cancellation during integration. Its retry policies should distinguish read failures from authorization errors and mutations. React Hooks remain suitable for form drafts and Zustand can be introduced when there is shared UI state to manage.
 
-`GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Conversation creation from these screens is deferred.
+`GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Users can create or reuse a direct conversation from Discover, a public profile, or the participant picker. A successful response invalidates the signed-in workspace’s conversation list. The list can also refresh on window focus and does not update in real time. If a creation response times out, retrying the same participant uses the existing pair rather than creating a duplicate.
 
 ## Integration tests
 
