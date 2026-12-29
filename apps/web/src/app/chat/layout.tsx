@@ -23,7 +23,7 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
         <DesktopRail name={session.name} />
         <aside aria-label="Conversations" className={styles.sidebar}>
           <CompactWorkspaceHeader name={session.name} />
-          <ConversationSidebar />
+          <ConversationSidebar viewerId={session.userId} />
           <CompactWorkspaceNavigation name={session.name} />
         </aside>
         {children}

@@ -8,8 +8,16 @@ import { InitialsAvatar } from "./initials-avatar";
 
 const dateFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export function ConversationItem({ conversation, selected }: { conversation: DirectConversation; selected: boolean }) {
-  const { participant, updatedAt } = conversation;
+export function ConversationItem({ conversation, viewerId, selected }: {
+  conversation: DirectConversation;
+  viewerId: string;
+  selected: boolean;
+}) {
+  const { participant, latestMessage, updatedAt } = conversation;
+  const timestamp = latestMessage?.createdAt ?? updatedAt;
+  const preview = latestMessage
+    ? `${latestMessage.senderId === viewerId ? "You: " : ""}${latestMessage.content}`
+    : "No messages yet";
 
   return (
     <li>
@@ -26,10 +34,16 @@ export function ConversationItem({ conversation, selected }: { conversation: Dir
         <InitialsAvatar name={participant.name} className="size-[var(--chat-avatar-size)]" />
         <span className="grid min-w-0 flex-1 gap-1 leading-5">
           <span className="truncate text-sm font-medium">{participant.name}</span>
-          <span className="truncate text-[13px] text-muted-foreground lg:max-w-[139px]">@{participant.username}</span>
+          <span title={preview} className="truncate text-[13px] text-muted-foreground lg:max-w-[230px]">
+            @{participant.username} · {preview}
+          </span>
         </span>
-        <time dateTime={updatedAt} title="Conversation updated (UTC)" className="shrink-0 text-xs leading-[18px] text-muted-foreground">
-          {dateFormat.format(new Date(updatedAt))}
+        <time
+          dateTime={timestamp}
+          title={latestMessage ? "Latest message (UTC)" : "Conversation activity (UTC)"}
+          className="shrink-0 text-xs leading-[18px] text-muted-foreground"
+        >
+          {dateFormat.format(new Date(timestamp))}
         </time>
       </Link>
     </li>
