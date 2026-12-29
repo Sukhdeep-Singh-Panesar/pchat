@@ -37,20 +37,20 @@ describe('UsersService', () => {
     });
   });
 
-  it('selects only the current user profile fields', async () => {
+  it.each(['findMe', 'findPublicProfile'] as const)('%s selects only public profile fields', async (method) => {
     const profile = { id: 'user-1', name: 'Jamie', username: 'jamie', image: null };
     findUnique.mockResolvedValue(profile);
 
-    await expect(service.findMe(profile.id)).resolves.toEqual(profile);
+    await expect(service[method](profile.id)).resolves.toEqual(profile);
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: profile.id },
       select: { id: true, name: true, username: true, image: true },
     });
   });
 
-  it('throws a 404 exception when the user is missing', async () => {
+  it.each(['findMe', 'findPublicProfile'] as const)('%s throws a 404 for missing users', async (method) => {
     findUnique.mockResolvedValue(null);
-    await expect(service.findMe('missing-user')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service[method]('missing-user')).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('updates only the display name and selects only profile fields', async () => {

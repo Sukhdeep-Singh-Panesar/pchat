@@ -31,7 +31,11 @@ export class UsersService {
         });
     }
 
-    async findMe(userId: string) {
+    findMe(userId: string) {
+        return this.findPublicProfile(userId);
+    }
+
+    async findPublicProfile(userId: string) {
         const user = await this.prisma.user.findUnique({
             where: {
                 id: userId,
