@@ -8,6 +8,8 @@ import styles from "@/components/chat/workspace.module.css";
 
 import { checkChatSession } from "./session";
 
+import { WorkspaceRealtimeProvider } from "@/components/chat/workspace-realtime-provider";
+
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
   viewportFit: "cover",
@@ -19,6 +21,7 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
 
   return (
     <WorkspaceQueryProvider key={session.userId}>
+        <WorkspaceRealtimeProvider>
       <div className={`${styles.workspace} bg-card`}>
         <DesktopRail name={session.name} />
         <aside aria-label="Conversations" className={styles.sidebar}>
@@ -28,6 +31,7 @@ export default async function ChatLayout({ children }: { children: ReactNode }) 
         </aside>
         {children}
       </div>
+    </WorkspaceRealtimeProvider>
     </WorkspaceQueryProvider>
   );
 }
