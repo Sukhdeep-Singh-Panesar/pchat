@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { jest } from '@jest/globals';
 import { Test } from '@nestjs/testing';
 import type { UserSession } from '@thallesp/nestjs-better-auth';
@@ -35,5 +36,24 @@ describe('UsersController', () => {
 
     await expect(module.get(UsersController).findMe(session)).resolves.toEqual(profile);
     expect(findMe).toHaveBeenCalledWith(profile.id);
+  });
+
+  it('validates the target ID before calling the service', async () => {
+    const findPublicProfile = jest.fn<UsersService['findPublicProfile']>();
+    const module = await Test.createTestingModule({
+      controllers: [UsersController],
+      providers: [{ provide: UsersService, useValue: { findPublicProfile } }],
+    }).compile();
+    const controller = module.get(UsersController);
+
+    expect(() => controller.findPublicProfile('invalid')).toThrow(BadRequestException);
+    expect(findPublicProfile).not.toHaveBeenCalled();
+
+    for (const id of ['Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56', 'c' + 'a'.repeat(24), '12345678-abcd-abcd-abcd-123456789abc']) {
+      const profile = { id, name: 'Jamie', username: 'jamie', image: null };
+      findPublicProfile.mockResolvedValueOnce(profile);
+      await expect(controller.findPublicProfile(id)).resolves.toEqual(profile);
+      expect(findPublicProfile).toHaveBeenLastCalledWith(id);
+    }
   });
 });

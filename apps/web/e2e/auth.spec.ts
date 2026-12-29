@@ -36,16 +36,17 @@ test("registers, checks protected routes, rejects revoked sessions, and signs in
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
   const cookie = (await context.cookies()).find(({ name }) => name === "better-auth.session_token");
   if (!cookie) throw new Error("Expected an authentication cookie after registration");
 
   await page.reload();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
   for (const route of ["/login", "/register"]) {
     await page.goto(route);
     await expect(page).toHaveURL("/chat");
   }
+  await page.getByLabel(`Account for ${name}`).filter({ visible: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
   await page.goto("/chat");
@@ -67,7 +68,24 @@ test("registers, checks protected routes, rejects revoked sessions, and signs in
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL("/chat");
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByLabel(`Account for ${name}`).filter({ visible: true })).toBeVisible();
+  await page.getByLabel(`Account for ${name}`).filter({ visible: true }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL("/login");
+});
+
+
+test("public and authentication screens fit each viewport in both themes", async ({ page }) => {
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const [width, height] of [[1440, 900], [1280, 900], [768, 1024], [390, 844], [320, 700]]) {
+      await page.setViewportSize({ width, height });
+      for (const [route, heading] of [["/", /Your people/], ["/login", /Welcome back/], ["/register", /Make yourself at home/]] as const) {
+        await page.goto(route);
+        await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+        await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+    }
+  }
 });

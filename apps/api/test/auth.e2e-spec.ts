@@ -87,7 +87,7 @@ describe('Better Auth HTTP routes', () => {
       await authenticated().query({ q: key + suffix }).expect(200, expected);
     });
 
-    it.each(['😀界', '😀'.repeat(80)])('accepts Unicode boundaries with no matches for %s', async (q) => {
+    it.each(['😀界', key + '😀'.repeat(80 - key.length)])('accepts Unicode boundaries with no matches for %s', async (q) => {
       await authenticated().query({ q }).expect(200, []);
     });
 
@@ -150,6 +150,41 @@ describe('Better Auth HTTP routes', () => {
       await getMe().set('Cookie', cookie).expect(200);
       await post('sign-out').set('Cookie', cookie).expect(200);
       await getMe().set('Cookie', cookie).expect(401);
+    });
+  });
+
+  describe('GET /users/:id', () => {
+    const getProfile = (id: string) => request(app.getHttpServer()).get(`/users/${id}`);
+
+    it('returns exactly the public profile fields for the requested account', async () => {
+      const caller = await post('sign-up/email').send(registration()).expect(200);
+      const target = { ...registration(), name: 'Public Profile', image: 'https://example.com/profile.png' };
+      const created = await post('sign-up/email').send(target).expect(200);
+      const id: string = created.body.user.id;
+      await getProfile(id).set('Cookie', sessionCookie(caller.headers)).expect(200, {
+        id,
+        name: target.name,
+        username: target.username.trim().toLowerCase(),
+        image: target.image,
+      });
+      await request(app.getHttpServer()).get('/users').set('Cookie', sessionCookie(caller.headers)).expect(404);
+    });
+
+    it('rejects malformed IDs and returns 404 for a missing valid ID', async () => {
+      const caller = await post('sign-up/email').send(registration()).expect(200);
+      const cookie = sessionCookie(caller.headers);
+      await getProfile('invalid-id').set('Cookie', cookie).expect(400);
+      await getProfile(randomUUID()).set('Cookie', cookie).expect(404);
+    });
+
+    it('rejects anonymous, forged and revoked sessions', async () => {
+      const signedIn = await post('sign-up/email').send(registration()).expect(200);
+      const id: string = signedIn.body.user.id;
+      const cookie = sessionCookie(signedIn.headers);
+      await getProfile(id).expect(401);
+      await getProfile(id).set('Cookie', 'better-auth.session_token=invalid').expect(401);
+      await post('sign-out').set('Cookie', cookie).expect(200);
+      await getProfile(id).set('Cookie', cookie).expect(401);
     });
   });
 
