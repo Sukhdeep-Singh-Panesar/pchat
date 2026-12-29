@@ -1,11 +1,11 @@
-import type { DemoMessage } from "./demo-messages";
 import { InitialsAvatar } from "./initials-avatar";
+import type { MessagePresentation } from "./message-presentation";
 import styles from "./message-workspace.module.css";
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
 export function MessageBubble({ message, senderName, outgoing, groupEnd }: {
-  message: DemoMessage;
+  message: MessagePresentation;
   senderName: string;
   outgoing: boolean;
   groupEnd: boolean;

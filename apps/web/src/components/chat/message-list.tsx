@@ -1,16 +1,16 @@
 import type { ConversationParticipant } from "@/lib/api/contracts";
-import type { DemoMessage } from "./demo-messages";
 import { MessageBubble } from "./message-bubble";
 import { MessageDateSeparator } from "./message-date-separator";
+import type { MessagePresentation } from "./message-presentation";
 import styles from "./message-workspace.module.css";
 
 export function MessageList({ messages, participant, viewerId, today = new Date().toISOString().slice(0, 10) }: {
-  messages: readonly DemoMessage[];
+  messages: readonly MessagePresentation[];
   participant: ConversationParticipant;
   viewerId: string;
   today?: string;
 }) {
-  const days = new Map<string, DemoMessage[]>();
+  const days = new Map<string, MessagePresentation[]>();
   for (const message of messages) {
     const day = message.createdAt.slice(0, 10);
     const entries = days.get(day) ?? [];
