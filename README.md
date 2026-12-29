@@ -1,12 +1,12 @@
 # PChat
 
-PChat is a private messaging application and software engineering learning project. Authentication, profiles, user discovery, and persistent one-to-one conversations are implemented. Message history and sending are planned.
+PChat is a private messaging application and software engineering learning project. Authentication, profiles, user discovery, and persistent one-to-one conversations are implemented. The API supports persistent text messages. The web composer and message history are awaiting integration.
 
 ## Architecture
 
 - [Web frontend](apps/web) uses Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, and Geist typography.
 - [API](apps/api) uses NestJS and hosts the Better Auth endpoints under `/api/auth`. It also provides `GET /health`.
-- PostgreSQL stores users, accounts, sessions, verification records, conversations, and memberships. The API accesses PostgreSQL through Prisma.
+- PostgreSQL stores users, accounts, sessions, verification records, conversations, memberships, and messages. The API accesses PostgreSQL through Prisma.
 - Docker Compose provides PostgreSQL and Redis for local development. Redis is reserved for future work.
 
 ## Implemented
@@ -19,11 +19,12 @@ PChat is a private messaging application and software engineering learning proje
 - **Profiles and discovery** support saved display-name changes, authenticated user search, and public profile pages.
 - **Responsive light and dark themes** use the Graphite & Emerald palette and support the system appearance setting.
 - **Direct conversation API** creates or reuses a private pair and lets members list and retrieve conversations.
+- **Message API** lets members of a valid direct conversation send persistent plain-text messages and page through its history.
 - **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication, profiles, discovery, and conversations. The API and browser end-to-end suites use an isolated PostgreSQL instance.
 
 ## Planned
 
-- Add message persistence in PostgreSQL, paginated message history, and authenticated sending. The current history is empty and Send is disabled.
+- Connect the web workspace to the message API for sending and paginated history. The current web history is empty and Send is disabled.
 - Add authenticated Socket.IO connections and authorize access to conversation rooms. Deliver messages in real time after successful persistence.
 - Implement the production HTTPS proxy described below, rate limiting for authenticated discovery and conversation endpoints, and monitoring that excludes credentials and private content.
 - Review dependency advisories and verify compatible fixes before deployment.
@@ -31,7 +32,7 @@ PChat is a private messaging application and software engineering learning proje
 
 ## Frontend API access
 
-The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. Settings, Discover, public profiles, and direct conversations use the API. Conversations show an empty message history until message persistence is implemented.
+The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to handle sign-in, registration, sign-out, and session verification. Settings, Discover, public profiles, and direct conversations use the API. The workspace does not yet call the message endpoints.
 
 - Server Components pass `serverRequest` to the feature read functions. It uses the optional server-only `AUTH_API_URL`, falling back to `NEXT_PUBLIC_API_URL`. It forwards only the incoming Better Auth session cookie, preserving the signed value. Requests are uncached and reject redirects.
 - Client Components pass `browserRequest` to the same read functions. Browser requests use `NEXT_PUBLIC_API_URL` and `credentials: "include"`. The update and direct-conversation functions send JSON directly from the browser so it can manage the trusted Origin header. Mutations have no automatic retry.
@@ -165,3 +166,52 @@ data, messages and unread counts.
 Before production, rate-limit creation and lookups per user and IP, monitor
 repeated denials and invariant failures without logging cookies or private
 content, and define a cleanup policy for orphaned conversations.
+
+### Text message API
+
+Both endpoints require a verified Better Auth session and membership in a
+valid direct conversation. Malformed inputs return 400, missing or invalid
+sessions return 401, nonmembers receive 403, missing conversations return 404,
+and members of an inconsistent conversation receive 409.
+
+**Send** with `POST /conversations/:id/messages`, using `Content-Type: application/json`
+and an `Origin` matching `FRONTEND_URL`. The sender is derived from the session.
+Send exactly these fields:
+
+```json
+{ "content": "Hello!", "clientMessageId": "550e8400-e29b-41d4-a716-446655440000" }
+```
+
+Content is trimmed and must contain 1–2,000 Unicode code points and no null
+characters. Use the same UUID when retrying the same send. The first request
+returns 201. A retry with identical trimmed content returns 200 and the same
+message, while different content with the same UUID for that sender and
+conversation returns 409. A new insert and conversation activity update
+commit together. An older send or a duplicate retry does not rewind activity.
+
+```json
+{
+  "id": "cm12345678901234567890124",
+  "conversationId": "cm12345678901234567890123",
+  "senderId": "Ab12Cd34Ef56Gh78Ij90Kl12Mn34Op56",
+  "content": "Hello!",
+  "createdAt": "2026-12-30T15:30:00.000Z"
+}
+```
+
+**Read** with `GET /conversations/:id/messages`. The latest page contains up to
+30 messages, oldest to newest within the page. Use
+`?before=<nextCursor>` to load earlier messages. The cursor must identify a
+message in the same conversation, and that message is excluded from the next
+page. Ordering uses creation time and ID to break ties. When no earlier
+messages remain, `nextCursor` is null. Empty history is
+`{ "messages": [], "nextCursor": null }`.
+
+Deleting a conversation cascades to its messages. Deleting a user cascades
+to messages they sent, while messages from the other participant remain
+until the conversation is deleted. An incomplete direct conversation is
+still rejected by the membership and pair checks.
+
+The API stores plain text. It has no real-time delivery, unread counts, message
+editing or deletion, or attachments. Apply production rate limits to message
+sends and history requests before deployment.
