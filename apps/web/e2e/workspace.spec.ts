@@ -191,7 +191,7 @@ test("shows an empty history and keeps drafts local to each persisted conversati
   await expect(history.getByRole("listitem")).toHaveCount(0);
   await composer.fill("First line\nSecond line");
   await expect(composer).toHaveValue("First line\nSecond line");
-  await expect(send).toBeDisabled();
+  await expect(send).toBeEnabled();
 
   await sidebar.getByRole("link", { name: second.name, exact: true }).click();
   await expect(page).toHaveURL(`/chat/${secondId}`);
@@ -204,6 +204,109 @@ test("shows an empty history and keeps drafts local to each persisted conversati
   await composer.fill(`First line\n${"unbroken".repeat(60)}\nLast line`);
   await expect(send).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("sends persisted messages, retries with the same id, and loads older history without duplicates", async ({ page, browser }) => {
+  const caller = await registerForWorkspace(page);
+  const participant = await registerParticipant("Messaging Participant");
+  const conversationId = await seedConversation(page, participant.id);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/chat/${conversationId}`);
+
+  const history = page.getByRole("region", { name: "Message history" });
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const send = page.getByRole("button", { name: "Send message" });
+  await expect(history).toHaveText("No messages yet.");
+  let rejectedRequestCount = 0;
+  await page.route(`${conversationApi}/${conversationId}/messages`, async (route) => {
+    rejectedRequestCount += 1;
+    await route.continue();
+  });
+  await composer.fill("😀".repeat(2_001));
+  await send.click();
+  await expect(page.getByText("Messages can contain up to 2,000 characters.", { exact: true })).toBeVisible();
+  expect(rejectedRequestCount).toBe(0);
+  await page.unroute(`${conversationApi}/${conversationId}/messages`);
+  await composer.fill("Hello from the browser 👋");
+  const firstSend = page.waitForResponse((response) =>
+    response.url() === `${conversationApi}/${conversationId}/messages` && response.request().method() === "POST");
+  await composer.press("Enter");
+  const sent = await firstSend;
+  expect(sent.status()).toBe(201);
+  expect(sent.request().postDataJSON()).toEqual({
+    content: "Hello from the browser 👋",
+    clientMessageId: expect.any(String),
+  });
+  expect(Object.keys(sent.request().postDataJSON()).sort()).toEqual(["clientMessageId", "content"]);
+  expect(await sent.request().headerValue("origin")).toBe(webOrigin);
+  expect(await sent.request().headerValue("cookie")).toContain("better-auth.session_token=");
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history.locator('[data-direction="outgoing"]')).toContainText("Hello from the browser 👋");
+  await expect(composer).toHaveValue("");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("link", { name: participant.name, exact: true })).toContainText("You: Hello from the browser 👋");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(history.locator('[data-direction="outgoing"]')).toContainText("Hello from the browser 👋");
+
+  const retryBodies: { content: string; clientMessageId: string }[] = [];
+  let attempts = 0;
+  await page.route(`${conversationApi}/${conversationId}/messages`, async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    retryBodies.push(route.request().postDataJSON());
+    attempts += 1;
+    if (attempts === 1) await route.abort("failed");
+    else await route.continue();
+  });
+  await composer.fill("Retry this exact message");
+  await composer.press("Enter");
+  await expect(page.getByText(/couldn’t confirm whether this message was sent/)).toBeVisible();
+  await expect(composer).toHaveValue("Retry this exact message");
+  await send.click();
+  await expect(history.getByText("Retry this exact message")).toBeVisible();
+  expect(retryBodies).toHaveLength(2);
+  expect(retryBodies[1]).toEqual(retryBodies[0]);
+  await page.unroute(`${conversationApi}/${conversationId}/messages`);
+
+  const otherPage = await browser.newPage();
+  try {
+    await otherPage.goto("/login");
+    await otherPage.getByLabel("Email address").fill(participant.email);
+    await otherPage.getByLabel("Password", { exact: true }).fill(participant.password);
+    await otherPage.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(otherPage).toHaveURL("/chat");
+    await otherPage.goto(`/chat/${conversationId}`);
+    const incomingHistory = otherPage.getByRole("region", { name: "Message history" });
+    await expect(incomingHistory.getByText("Hello from the browser 👋", { exact: true })).toBeVisible();
+    await expect(incomingHistory.getByText("Retry this exact message", { exact: true })).toBeVisible();
+  } finally {
+    await otherPage.close();
+  }
+
+  const olderParticipant = await registerParticipant("History Participant");
+  const olderConversation = await seedConversation(page, olderParticipant.id);
+  for (let index = 0; index < 31; index += 1) {
+    const response = await page.request.post(`${conversationApi}/${olderConversation}/messages`, {
+      headers: { Origin: webOrigin },
+      data: { content: `History message ${index}`, clientMessageId: randomUUID() },
+    });
+    expect(response.status()).toBe(201);
+  }
+  await page.goto(`/chat/${olderConversation}`);
+  const olderHistory = page.getByRole("region", { name: "Message history" });
+  await expect(olderHistory.getByRole("listitem")).toHaveCount(30);
+  await page.getByRole("button", { name: "Load older messages" }).click();
+  await expect(olderHistory.getByRole("listitem")).toHaveCount(31);
+  await expect(olderHistory.getByText("History message 0")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(composer).toBeInViewport();
+  expect(caller.id).not.toBe(participant.id);
 });
 
 test("protects all people and settings routes", async ({ page }) => {
