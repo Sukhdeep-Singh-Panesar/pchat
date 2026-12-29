@@ -1,6 +1,6 @@
 # PChat
 
-PChat is a private messaging application and software engineering learning project. The landing page and authentication flow are implemented. One-to-one messaging is planned.
+PChat is a private messaging application and software engineering learning project. Authentication, profiles, user discovery, and persistent one-to-one conversations are implemented. Message history and sending are planned.
 
 ## Architecture
 
@@ -16,14 +16,18 @@ PChat is a private messaging application and software engineering learning proje
 - **Registration validation** requires a non-blank display name, a username containing only letters, numbers, or underscores, and a password of at least 12 characters. The API trims and lowercases usernames before storing them. PostgreSQL enforces username uniqueness. The password minimum applies to new registrations, so existing accounts can still sign in.
 - **Server-side session verification** forwards the incoming Better Auth session cookie from Next.js to the API’s `get-session` endpoint. Verification bypasses the session cookie cache and uses uncached requests. The frontend keeps session tokens out of client component props.
 - **Protected routes** redirect guests from `/chat` to `/login` and signed-in users from `/login` or `/register` to `/chat`. The protected chat workspace supports persisted direct conversations, discovery, and settings alongside real sign-out. When the API cannot verify a session, the guarded page shows a retry state.
+- **Profiles and discovery** support saved display-name changes, authenticated user search, and public profile pages.
 - **Responsive light and dark themes** use the Graphite & Emerald palette and support the system appearance setting.
 - **Direct conversation API** creates or reuses a private pair and lets members list and retrieve conversations.
-- **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication and protected routes. The API and browser end-to-end suites use an isolated PostgreSQL instance.
+- **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication, profiles, discovery, and conversations. The API and browser end-to-end suites use an isolated PostgreSQL instance.
 
 ## Planned
 
-- Add persistent message history and enable the message composer.
-- Real-time text delivery through Socket.IO after successful message persistence.
+- Add message persistence in PostgreSQL, paginated message history, and authenticated sending. The current history is empty and Send is disabled.
+- Add authenticated Socket.IO connections and authorize access to conversation rooms. Deliver messages in real time after successful persistence.
+- Implement the production HTTPS proxy described below, rate limiting for authenticated discovery and conversation endpoints, and monitoring that excludes credentials and private content.
+- Review dependency advisories and verify compatible fixes before deployment.
+- Set up CI to run lint, type checks, builds, and tests against isolated PostgreSQL. Configure deployment environments, secrets, and migration checks before release.
 
 ## Frontend API access
 
@@ -34,7 +38,7 @@ The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to
 - For local development, copy `apps/web/.env.example` to `apps/web/.env.local`. The frontend runs at `http://localhost:3000` and the API at `http://localhost:3001`. Use the same hostname for both and configure the API's `FRONTEND_URL` to match the frontend origin.
 - Production needs a same-origin HTTPS reverse proxy to NestJS for `/api/auth/*`, `/users/*`, `/conversations`, and `/conversations/*`. Set `NEXT_PUBLIC_API_URL` to the frontend HTTPS origin at build time and configure Better Auth and NestJS to trust that origin. Secure, HttpOnly, host-only session cookies belong to that host. JavaScript cannot read an HttpOnly cookie, but the browser can send it when the cookie rules allow. `AUTH_API_URL` can point to the internal NestJS origin for server reads. No proxy is configured by this change.
 
-The feature functions send only the supported fields and validate the returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. Future screens can handle authorization, missing data, validation, rate limits, and transient failures independently. TanStack Query will manage client-side loading, caching, invalidation, and query cancellation during integration. Its retry policies should distinguish read failures from authorization errors and mutations. React Hooks remain suitable for form drafts and Zustand can be introduced when there is shared UI state to manage.
+The feature functions send only the supported fields and validate the returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. TanStack Query manages search, conversation lists, and profile and conversation mutations within the signed-in workspace. Sign-out clears the workspace cache. React Hooks hold input drafts and selections.
 
 `GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Users can create or reuse a direct conversation from Discover, a public profile, or the participant picker. A successful response invalidates the signed-in workspace’s conversation list. The list can also refresh on window focus and does not update in real time. If a creation response times out, retrying the same participant uses the existing pair rather than creating a duplicate.
 
