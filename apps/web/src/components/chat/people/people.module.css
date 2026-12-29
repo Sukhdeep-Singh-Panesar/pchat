@@ -37,10 +37,6 @@
   margin-block-start: 12px;
 }
 
-.desktopPerson {
-  display: none;
-}
-
 .publicProfile {
   display: flex;
   flex: 1;
@@ -127,10 +123,6 @@
 
   .personRow:first-child {
     margin-block-start: 0;
-  }
-
-  .desktopPerson {
-    display: flex;
   }
 
   .profileCard {
