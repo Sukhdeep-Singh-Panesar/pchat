@@ -1,5 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Patch, Query, UnsupportedMediaTypeException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, Patch, Query, UnsupportedMediaTypeException } from '@nestjs/common';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
+import { isUserId } from '../common/user-id';
 import { parseSearchUsers } from './search-users.dto';
 import { parseUpdateProfile } from './update-profile.dto';
 import { UsersService } from './users.service';
@@ -16,6 +17,12 @@ export class UsersController {
   @Get('me')
   findMe(@Session() session: UserSession) {
     return this.usersService.findMe(session.user.id);
+  }
+
+  @Get(':id')
+  findPublicProfile(@Param('id') id: string) {
+    if (!isUserId(id)) throw new BadRequestException('Invalid user ID.');
+    return this.usersService.findPublicProfile(id);
   }
 
   @Patch('me')
