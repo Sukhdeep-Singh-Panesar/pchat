@@ -1,6 +1,6 @@
 # PChat
 
-PChat is a private messaging application and software engineering learning project. Authentication, profiles, user discovery, persistent one-to-one conversations, and text message history and sending are implemented. Real-time delivery remains planned.
+PChat is a private messaging application and software engineering learning project. Authentication, profiles, user discovery, persistent one-to-one conversations, text message history, and real-time messaging are implemented.
 
 ## Architecture
 
@@ -8,6 +8,8 @@ PChat is a private messaging application and software engineering learning proje
 - [API](apps/api) uses NestJS and hosts the Better Auth endpoints under `/api/auth`. It also provides `GET /health`.
 - PostgreSQL stores users, accounts, sessions, verification records, conversations, memberships, and messages. The API accesses PostgreSQL through Prisma.
 - Docker Compose provides PostgreSQL and Redis for local development. Redis is reserved for future work.
+- Socket.IO provides authenticated real-time message delivery between conversation participants.
+- TanStack Query manages frontend server state, message history, and cache synchronization.
 
 ## Implemented
 
@@ -21,11 +23,11 @@ PChat is a private messaging application and software engineering learning proje
 - **Direct conversation API** creates or reuses a private pair and lets members list and retrieve conversations.
 - **Messaging workspace** loads persisted message history, supports cursor-based older pages, and sends plain-text messages with idempotent retries. The composer supports Enter to send and Shift+Enter for a newline.
 - **Conversation previews** show the latest persisted message and its timestamp; conversations remain ordered by activity. No unread counts or delivery indicators are shown.
+- **Real-time messaging** delivers persisted messages to authenticated participants through Socket.IO, synchronizes conversation previews, prevents duplicate messages, and refreshes cached conversation data after reconnection.
 - **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication, profiles, discovery, conversations, and messaging. The API and browser end-to-end suites use an isolated PostgreSQL instance.
 
 ## Planned
 
-- Add authenticated Socket.IO connections and authorize access to conversation rooms. Deliver messages in real time after successful persistence.
 - Implement the production HTTPS proxy described below, rate limiting for authenticated discovery and conversation endpoints, and monitoring that excludes credentials and private content.
 - Review dependency advisories and verify compatible fixes before deployment.
 - Set up CI to run lint, type checks, builds, and tests against isolated PostgreSQL. Configure deployment environments, secrets, and migration checks before release.
@@ -37,11 +39,13 @@ The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to
 - Server Components pass `serverRequest` to the feature read functions. It uses the optional server-only `AUTH_API_URL`, falling back to `NEXT_PUBLIC_API_URL`. It forwards only the incoming Better Auth session cookie, preserving the signed value. Requests are uncached and reject redirects.
 - Client Components pass `browserRequest` to the same read functions. Browser requests use `NEXT_PUBLIC_API_URL` and `credentials: "include"`. The update and direct-conversation functions send JSON directly from the browser so it can manage the trusted Origin header. Mutations have no automatic retry.
 - For local development, copy `apps/web/.env.example` to `apps/web/.env.local`. The frontend runs at `http://localhost:3000` and the API at `http://localhost:3001`. Use the same hostname for both and configure the API's `FRONTEND_URL` to match the frontend origin.
-- Production needs a same-origin HTTPS reverse proxy to NestJS for `/api/auth/*`, `/users/*`, `/conversations`, and `/conversations/*`. Set `NEXT_PUBLIC_API_URL` to the frontend HTTPS origin at build time and configure Better Auth and NestJS to trust that origin. Secure, HttpOnly, host-only session cookies belong to that host. JavaScript cannot read an HttpOnly cookie, but the browser can send it when the cookie rules allow. `AUTH_API_URL` can point to the internal NestJS origin for server reads. No proxy is configured by this change.
 
-The feature functions send only the supported fields and validate returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. TanStack Query manages search, conversation lists, message history and message mutations within the signed-in workspace. Conversation history uses the backend cursor through `useInfiniteQuery`; successful sends update the current history cache and refresh the conversation list. Sign-out clears the workspace cache. React Hooks hold input drafts and selections.
+- Production needs a same-origin HTTPS reverse proxy to NestJS for `/api/auth/*`, `/users/*`, `/conversations`, `/conversations/*`, and `/socket.io/*`. Set `NEXT_PUBLIC_API_URL` to the frontend HTTPS origin at build time and configure Better Auth and NestJS to trust that origin. Secure, HttpOnly, host-only session cookies belong to that host. JavaScript cannot read an HttpOnly cookie, but the browser can send it when the cookie rules allow. `AUTH_API_URL` can point to the internal NestJS origin for server reads. The production proxy must support WebSocket upgrades and authenticated Socket.IO connections. This configuration has not yet been implemented or verified in production.
 
-`GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Users can create or reuse a direct conversation from Discover, a public profile, or the participant picker. A successful response invalidates the signed-in workspace’s conversation list. The list can also refresh on window focus and does not update in real time. If a creation response times out, retrying the same participant uses the existing pair rather than creating a duplicate.
+The feature functions send only the supported fields and validate returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. TanStack Query manages search, conversation lists, message history and message mutations within the signed-in workspace. Conversation history uses the backend cursor through `useInfiniteQuery`; successful sends and socket events update the history cache and refresh the conversation list. Sign-out clears the workspace cache. React Hooks hold input drafts and selections.
+
+`GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Users can create or reuse a direct conversation from Discover, a public profile, or the participant picker. A successful response invalidates the signed-in workspace’s conversation list. The list can also refresh on window focus, persisted message events, and socket reconnection. If a creation response times out, retrying the same participant uses the existing pair rather than creating a duplicate.
+
 
 ## Integration tests
 
@@ -138,7 +142,8 @@ objects. The participant is always the other user's public profile.
     "name": "Jamie Lee",
     "username": "jamie",
     "image": null
-  }
+  },
+  "latestMessage": null
 }
 ```
 
@@ -211,7 +216,49 @@ to messages they sent, while messages from the other participant remain
 until the conversation is deleted. An incomplete direct conversation is
 still rejected by the membership and pair checks.
 
-The API and web client store and render plain text. Delivery is request/response
-only; there is no real-time delivery, unread counts, message editing or
-deletion, or attachments. Apply production rate limits to message sends and
+
+The API and web client store and render plain text.
+Apply production rate limits to message sends and
 history requests before deployment.
+
+## Real-Time Messaging
+
+PChat uses Socket.IO for real-time message delivery.
+
+- REST remains the only message submission mechanism.
+- PostgreSQL remains the source of truth.
+- New messages are broadcast after a successful database transaction.
+- Idempotent retries do not broadcast duplicate events.
+- Socket connections require valid Better Auth sessions and a trusted frontend origin.
+- The server manages private user rooms.
+- Sessions are revalidated before message delivery.
+- Each mounted authenticated workspace maintains one socket connection.
+- REST responses and socket events share the same message cache synchronization logic.
+- Reconnection invalidates conversation queries to recover missed messages through REST.
+
+### Socket Event
+
+- Event: `message:created`
+- Client transport: WebSocket
+- Payload: `id`, `conversationId`, `senderId`, `content`, and `createdAt`
+
+### Current Limitations
+
+- Real-time delivery supports a single backend instance.
+- Socket events are not guaranteed to be replayed.
+- Revoked sessions are checked before message delivery rather than continuously while idle.
+- Concurrent history requests and initial connection synchronization have limited automated coverage.
+- Production WebSocket routing remains unverified.
+
+## Post-MVP Roadmap
+
+- Optimistic messaging.
+- Advanced scrolling and interface improvements.
+- Online presence and typing indicators.
+- Read receipts and unread message counts.
+- Message editing and deletion.
+- Group conversations.
+- File sharing.
+- Voice and video calls.
+- Password recovery and email verification.
+- Redis-based horizontal scaling.
