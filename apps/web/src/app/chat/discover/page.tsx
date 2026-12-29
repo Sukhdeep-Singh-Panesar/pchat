@@ -1,4 +1,3 @@
-import { demoPeople } from "@/components/chat/people/demo-people";
 import { PeopleSearch } from "@/components/chat/people/people-search";
 import styles from "@/components/chat/people/people.module.css";
 import { WorkspaceScreen } from "@/components/chat/people/workspace-screen";
@@ -21,7 +20,7 @@ export default async function DiscoverPage() {
           <span className="lg:hidden">A simple hello is all it takes.</span>
           <span className="hidden lg:inline">Search people on PChat by name or username.</span>
         </p>
-        <PeopleSearch people={demoPeople} />
+        <PeopleSearch />
       </div>
     </WorkspaceScreen>
   );

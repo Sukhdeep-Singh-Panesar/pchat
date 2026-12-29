@@ -1,51 +1,71 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ThemedArtwork } from "@/components/themed-artwork";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { InitialsAvatar } from "../initials-avatar";
-import type { DemoPerson } from "./demo-people";
+import { browserRequest } from "@/lib/api/browser";
+import type { PublicUserProfile } from "@/lib/api/contracts";
+import { ApiError } from "@/lib/api/errors";
+import { encodeResourceId } from "@/lib/api/transport";
+import { searchUsers } from "@/lib/api/users";
 import { normalizeSearch, searchError } from "./profile-validation";
 import styles from "./people.module.css";
 
-export function PeopleSearch({ people, picker = false }: {
-  people: readonly DemoPerson[];
-  picker?: boolean;
-}) {
+export function PeopleSearch({ picker = false }: { picker?: boolean }) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<DemoPerson>();
+  const [selectedId, setSelectedId] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
-  const needle = query.toLowerCase();
-  const results = error ? [] : query
-    ? people.filter((person) =>
-      [person.name, person.username].some((value) => normalizeSearch(value).toLowerCase().includes(needle)),
-    ).slice(0, 20)
-    : picker ? [] : people.slice(0, 5);
+  const queryClient = useQueryClient();
+  const search = useQuery({
+    queryKey: ["users", "search", query],
+    queryFn: ({ signal }) => searchUsers(browserRequest, query, signal),
+    enabled: !!query,
+    retry: false,
+    refetchOnWindowFocus: false,
+    networkMode: "always",
+  });
+
+  const apiError = search.error instanceof ApiError ? search.error : null;
+  useEffect(() => {
+    if (apiError?.kind === "unauthenticated") {
+      queryClient.clear();
+      window.location.replace("/login");
+    }
+  }, [apiError, queryClient]);
+
+  const results = query && search.isSuccess && !search.isFetching ? search.data : [];
+  const selected = results.find(({ id }) => id === selectedId);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = normalizeSearch(draft);
     const validation = searchError(normalized);
     setError(validation ?? "");
-    setSelected(undefined);
-    setQuery(validation ? "" : normalized);
+    setSelectedId(undefined);
+    if (!validation && normalized === query) {
+      void search.refetch();
+    } else {
+      setQuery(validation ? "" : normalized);
+    }
   }
 
   function clear() {
     setDraft("");
     setQuery("");
     setError("");
-    setSelected(undefined);
+    setSelectedId(undefined);
     input.current?.focus();
   }
 
-  const noResults = !!query && results.length === 0;
+  const noResults = !!query && search.isSuccess && !search.isFetching && results.length === 0;
   const showClear = !noResults && (!!draft || !!query || !!error);
 
   return (
@@ -77,22 +97,22 @@ export function PeopleSearch({ people, picker = false }: {
         </div>
         {error && <p id="people-search-error" role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       </form>
-      {!error && (query || !picker) && (
+      {query && (
         <p className={`${picker ? "mt-6 lg:sr-only" : "mt-8"} text-xs uppercase text-muted-foreground`}>
-          {query ? "Search results" : "People on PChat"}
+          Search results
         </p>
       )}
       {query && results.length > 0 && <p role="status" className="sr-only">{results.length} matching {results.length === 1 ? "person" : "people"}</p>}
       {results.length > 0 && (
         <ul aria-label="People on PChat" className={picker ? "mt-6 grid gap-2 lg:mt-5" : ""}>
-          {results.map((person, index) => (
-            <li key={person.id} className={picker ? "" : `${styles.personRow} ${!query && index === 4 ? styles.desktopPerson : ""}`}>
+          {results.map((person) => (
+            <li key={person.id} className={picker ? "" : styles.personRow}>
               {picker ? (
                 <Button
                   type="button"
                   variant="ghost"
                   aria-pressed={selected?.id === person.id}
-                  onClick={() => setSelected(person)}
+                  onClick={() => setSelectedId(person.id)}
                   className="flex h-[72px] w-full min-w-0 justify-start gap-3 px-0 aria-pressed:bg-selected/40 lg:px-3 lg:aria-pressed:bg-selected"
                 >
                   <PersonIdentity person={person} />
@@ -100,14 +120,13 @@ export function PeopleSearch({ people, picker = false }: {
                 </Button>
               ) : (
                 <>
-                  <Link className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring lg:gap-4" href={`/chat/discover/${person.id}`} prefetch={false}>
+                  <Link className="flex min-w-0 items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-ring lg:gap-4" href={`/chat/discover/${encodeResourceId(person.id)}`} prefetch={false}>
                     <PersonIdentity person={person} />
                   </Link>
-                  <Button asChild variant="outline" className="size-11 border-transparent bg-transparent dark:bg-transparent lg:h-11 lg:w-44 lg:border-border dark:lg:bg-input">
-                    <Link href={`/chat/${person.conversationId}`} prefetch={false} aria-label={`Start conversation with ${person.name}`}>
-                      <span className="lg:hidden"><ThemedArtwork path="/chat/messages" size={20} /></span>
-                      <span className="hidden lg:inline">Start conversation</span>
-                    </Link>
+                  <Button type="button" disabled variant="outline" aria-label={`Start conversation with ${person.name} (unavailable)`}
+                    className="size-11 border-transparent bg-transparent dark:bg-transparent lg:h-11 lg:w-44 lg:border-border dark:lg:bg-input">
+                    <span className="lg:hidden"><ThemedArtwork path="/chat/messages" size={20} /></span>
+                    <span className="hidden lg:inline">Start conversation</span>
                   </Button>
                 </>
               )}
@@ -115,31 +134,41 @@ export function PeopleSearch({ people, picker = false }: {
           ))}
         </ul>
       )}
-      {results.length === 0 && !error && (query ? (
+      {!query && !error && (
+        <p role="status" className="mt-5 text-sm text-muted-foreground">
+          Search by name or username to find people on PChat.
+        </p>
+      )}
+      {query && search.isFetching && <p role="status" className="mt-5 text-sm text-muted-foreground">Searching people…</p>}
+      {query && search.isError && (
+        <div className="mt-6 grid gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            {apiError?.kind === "cancelled" ? "Search cancelled." : apiError?.message ?? "Couldn’t complete your search."}
+          </p>
+          {apiError?.kind !== "unauthenticated" && (
+            <Button type="button" variant="outline" className="h-11 w-fit" onClick={() => void search.refetch()}>Retry search</Button>
+          )}
+        </div>
+      )}
+      {noResults && (
         <div className="mt-6 grid gap-3">
           <p role="status" className="break-words text-xl font-semibold">No one found for “{query}”</p>
           <p className="text-sm text-muted-foreground">Try another name or check the username.</p>
           <Button type="button" variant="outline" className="h-11 w-44" onClick={clear}>Clear search</Button>
         </div>
-      ) : (
-        <p role="status" className="mt-5 text-sm text-muted-foreground">
-          {picker ? "Search to find a demo participant." : "No demo profiles are available."}
-        </p>
-      ))}
+      )}
       {selected && (
         <div className="mt-7 grid gap-6 lg:mt-5 lg:gap-5">
-          <p className="text-xs text-muted-foreground">You’ve chatted before. Open the demo conversation.</p>
-          <Button asChild className="h-11 w-full">
-            <Link href={`/chat/${selected.conversationId}`} prefetch={false}>Open conversation</Link>
-          </Button>
+          <p className="text-xs text-muted-foreground">Starting a conversation is temporarily unavailable.</p>
+          <Button type="button" disabled className="h-11 w-full">Open conversation</Button>
         </div>
       )}
-      {!picker && <p className="mt-8 hidden text-xs text-muted-foreground lg:block">Only public demo profiles appear here. Your email stays private.</p>}
+      {!picker && <p className="mt-8 hidden text-xs text-muted-foreground lg:block">Only public profiles appear here. Your email stays private.</p>}
     </div>
   );
 }
 
-function PersonIdentity({ person }: { person: DemoPerson }) {
+function PersonIdentity({ person }: { person: PublicUserProfile }) {
   return (
     <>
       <InitialsAvatar name={person.name} className="size-12" />

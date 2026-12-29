@@ -6,11 +6,10 @@ import { useEffect, useRef } from "react";
 import { ThemedArtwork } from "@/components/themed-artwork";
 import { Button } from "@/components/ui/button";
 
-import type { DemoPerson } from "./demo-people";
 import { PeopleSearch } from "./people-search";
 import styles from "./people.module.css";
 
-export function ConversationPicker({ people }: { people: readonly DemoPerson[] }) {
+export function ConversationPicker() {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -39,7 +38,7 @@ export function ConversationPicker({ people }: { people: readonly DemoPerson[] }
         <h1 id="picker-heading" className="font-medium lg:text-xl lg:font-semibold">New conversation</h1>
       </div>
       <p className="mb-5 hidden text-sm text-muted-foreground lg:block">Find someone by name or public username.</p>
-      <PeopleSearch people={people} picker />
+      <PeopleSearch picker />
     </dialog>
   );
 }

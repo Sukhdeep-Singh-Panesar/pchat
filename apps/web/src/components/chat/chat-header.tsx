@@ -23,8 +23,8 @@ export function ChatHeader({ participant }: { participant: ConversationParticipa
       </div>
       <WorkspacePopover label="Conversation options" trigger={<ThemedArtwork path="/chat/more" size={20} />}>
         <p className="break-words font-medium">{participant.name}</p>
-        <Button asChild variant="ghost" className="h-11 w-full">
-          <Link href={`/chat/discover/${participant.id}`} prefetch={false}>View public profile</Link>
+        <Button type="button" variant="ghost" aria-disabled="true" className="h-11 w-full opacity-60">
+          View public profile (unavailable)
         </Button>
       </WorkspacePopover>
     </header>

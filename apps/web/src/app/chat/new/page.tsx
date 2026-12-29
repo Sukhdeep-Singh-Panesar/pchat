@@ -1,5 +1,4 @@
 import { ConversationPicker } from "@/components/chat/people/conversation-picker";
-import { demoPeople } from "@/components/chat/people/demo-people";
 import { SessionUnavailable } from "@/components/session-unavailable";
 
 import ChatPage from "../page";
@@ -12,7 +11,7 @@ export default async function NewConversationPage() {
   return (
     <>
       <ChatPage />
-      <ConversationPicker people={demoPeople} />
+      <ConversationPicker />
     </>
   );
 }
