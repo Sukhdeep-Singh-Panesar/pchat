@@ -1,8 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
 import { ChatHeader } from "@/components/chat/chat-header";
-import { MessageComposer } from "@/components/chat/message-composer";
-import { MessageList } from "@/components/chat/message-list";
+import { MessageThread } from "@/components/chat/message-thread";
 import messageStyles from "@/components/chat/message-workspace.module.css";
 import styles from "@/components/chat/workspace.module.css";
 import { SessionUnavailable } from "@/components/session-unavailable";
@@ -46,8 +45,8 @@ export default async function ConversationPage({ params }: PageProps<"/chat/[con
   return (
     <main data-chat-detail className={`${styles.main} ${messageStyles.detail} min-w-0 flex-1 flex-col`}>
       <ChatHeader participant={conversation.participant} />
-      <MessageList messages={[]} participant={conversation.participant} viewerId={session.userId} />
-      <MessageComposer key={conversation.id} />
+      <MessageThread key={conversation.id} conversationId={conversation.id}
+        participant={conversation.participant} viewerId={session.userId} />
     </main>
   );
 }
