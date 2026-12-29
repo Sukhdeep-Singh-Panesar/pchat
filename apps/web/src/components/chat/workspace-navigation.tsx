@@ -92,7 +92,6 @@ export function CompactWorkspaceHeader({ name }: { name: string }) {
     <header className={styles.compactHeader}>
       <PChatBrand variant="mobile" />
       <div className="flex min-w-0 items-center gap-1">
-        <span className="text-xs text-muted-foreground">Demo data</span>
         <WorkspaceThemeToggle />
         <AccountControl name={name} placement="header" />
       </div>
