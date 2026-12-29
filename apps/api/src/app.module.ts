@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { createAuth } from './auth/auth.config';
 import { PrismaService } from './prisma/prisma.service';
+import { RealtimeModule } from './realtime/realtime.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PrismaService } from './prisma/prisma.service';
         disableTrustedOriginsCors: true,
       }),
     }),
+    RealtimeModule,
   ],
   controllers: [AppController],
   providers: [AppService],
