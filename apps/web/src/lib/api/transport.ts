@@ -16,6 +16,16 @@ export type ApiOptions = ApiReadOptions & (
 export type ApiRead = <T>(path: ApiPath, validate: Validator<T>, options?: ApiReadOptions) => Promise<T>;
 export type ApiRequest = <T>(path: ApiPath, validate: Validator<T>, options?: ApiOptions) => Promise<T>;
 
+export function encodeResourceId(id: string): string {
+  // The URL parser treats dot-only path segments as navigation, even when encoded.
+  if (!id || id === "." || id === "..") throw new ApiError("validation");
+  try {
+    return encodeURIComponent(id);
+  } catch {
+    throw new ApiError("validation");
+  }
+}
+
 function buildUrl(origin: string | undefined, path: ApiPath, query?: URLSearchParams): URL {
   try {
     if (!origin) throw new ApiError("configuration");
