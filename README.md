@@ -25,12 +25,16 @@ PChat is a private messaging application and software engineering learning proje
 - **Conversation previews** show the latest persisted message and its timestamp; conversations remain ordered by activity. No unread counts or delivery indicators are shown.
 - **Real-time messaging** delivers persisted messages to authenticated participants through Socket.IO, synchronizes conversation previews, prevents duplicate messages, and refreshes cached conversation data after reconnection.
 - **Automated tests** include Jest unit tests, Jest and Supertest API integration tests, and Playwright browser tests for authentication, profiles, discovery, conversations, and messaging. The API and browser end-to-end suites use an isolated PostgreSQL instance.
+- **Rate limiting** is enabled on the API: 120 requests/minute by default, with 5 for login and registration, 30 for user search, 20 for direct-conversation creation, and 60 for sending messages.
+- **Production readiness** includes startup environment validation, Secure Better Auth cookies in production, a database-aware health check, a loopback-only API listener, trusted local reverse-proxy handling, bounded JSON bodies, and a Socket.IO handshake limit.
+- **CI** runs locked backend and frontend installs, lint/type/build checks, backend tests against isolated PostgreSQL, Playwright, and production dependency audits.
 
 ## Planned
 
-- Implement the production HTTPS proxy described below, rate limiting for authenticated discovery and conversation endpoints, and monitoring that excludes credentials and private content.
-- Review dependency advisories and verify compatible fixes before deployment.
-- Set up CI to run lint, type checks, builds, and tests against isolated PostgreSQL. Configure deployment environments, secrets, and migration checks before release.
+- Provision and configure AWS, Vercel, Neon, DNS/TLS, production secrets, and billing alerts.
+- Verify same-origin authentication, Nginx routing, and Socket.IO upgrades on the deployed topology.
+- Add operational alerts and complete a database backup/restore exercise.
+- Review remaining development-only dependency advisories.
 
 ## Frontend API access
 
@@ -40,12 +44,13 @@ The shared REST client lives in `apps/web/src/lib/api`. Better Auth continues to
 - Client Components pass `browserRequest` to the same read functions. Browser requests use `NEXT_PUBLIC_API_URL` and `credentials: "include"`. The update and direct-conversation functions send JSON directly from the browser so it can manage the trusted Origin header. Mutations have no automatic retry.
 - For local development, copy `apps/web/.env.example` to `apps/web/.env.local`. The frontend runs at `http://localhost:3000` and the API at `http://localhost:3001`. Use the same hostname for both and configure the API's `FRONTEND_URL` to match the frontend origin.
 
-- Production needs a same-origin HTTPS reverse proxy to NestJS for `/api/auth/*`, `/users/*`, `/conversations`, `/conversations/*`, and `/socket.io/*`. Set `NEXT_PUBLIC_API_URL` to the frontend HTTPS origin at build time and configure Better Auth and NestJS to trust that origin. Secure, HttpOnly, host-only session cookies belong to that host. JavaScript cannot read an HttpOnly cookie, but the browser can send it when the cookie rules allow. `AUTH_API_URL` can point to the internal NestJS origin for server reads. The production proxy must support WebSocket upgrades and authenticated Socket.IO connections. This configuration has not yet been implemented or verified in production.
+- In production, Nginx exposes a single HTTPS origin and sends pages to Vercel, and API and Socket.IO traffic directly to NestJS. Set `NEXT_PUBLIC_API_URL`, `AUTH_API_URL`, `BETTER_AUTH_URL`, and `FRONTEND_URL` to that public origin in their respective services. Better Auth issues Secure, HttpOnly, host-only session cookies on that host.
+
+See the [production deployment guide](docs/deployment.md) for the Nginx and systemd templates, cookie flow, proxy headers, migrations, HTTPS/WSS, rollback, and provider costs. The cloud topology still requires deployment verification.
 
 The feature functions send only the supported fields and validate returned JSON before exposing it as a typed value. `ApiError` gives callers a stable kind and an HTTP status when available, without returning internal response text. Requests use a five-second deadline and can be cancelled with an AbortSignal. TanStack Query manages search, conversation lists, message history and message mutations within the signed-in workspace. Conversation history uses the backend cursor through `useInfiniteQuery`; successful sends and socket events update the history cache and refresh the conversation list. Sign-out clears the workspace cache. React Hooks hold input drafts and selections.
 
 `GET /users/:id` requires a verified session and returns only `id`, `name`, `username`, and `image`. It accepts the same Better Auth IDs, CUIDs, and UUIDs as the conversation API. Invalid IDs return 400 and missing users return 404. Public profile pages load this endpoint on the server. Discover and the new-conversation picker share a client query keyed by the submitted search term and scoped to the signed-in workspace. Users can create or reuse a direct conversation from Discover, a public profile, or the participant picker. A successful response invalidates the signed-in workspace’s conversation list. The list can also refresh on window focus, persisted message events, and socket reconnection. If a creation response times out, retrying the same participant uses the existing pair rather than creating a duplicate.
-
 
 ## Integration tests
 
@@ -53,8 +58,15 @@ From the repository root, start the dedicated PostgreSQL test container:
 
 ```sh
 docker compose -p pchat-tests -f docker-compose.test.yml up -d --wait
+(cd apps/api && node --require ./test/environment.cjs node_modules/prisma/build/index.js generate)
+npm --prefix apps/api run lint
+npm --prefix apps/api exec -- tsc --noEmit
+npm --prefix apps/api test -- --runInBand
 npm --prefix apps/api run test:db:migrate
 npm --prefix apps/api run test:e2e
+npm --prefix apps/web run lint
+npm --prefix apps/web exec -- tsc --noEmit
+npm --prefix apps/web run build
 npx --prefix apps/web playwright install chromium
 npm --prefix apps/web run test:e2e
 ```
@@ -65,10 +77,10 @@ Stop the test container with `docker compose -p pchat-tests -f docker-compose.te
 
 ### User Profile API
 
-| Method | Endpoint | Authentication | Description |
-| --- | --- | --- | --- |
-| GET | `/users/me` | Required | Retrieve the authenticated user's profile |
-| PATCH | `/users/me` | Required | Update the authenticated user's display name |
+| Method | Endpoint    | Authentication | Description                                  |
+| ------ | ----------- | -------------- | -------------------------------------------- |
+| GET    | `/users/me` | Required       | Retrieve the authenticated user's profile    |
+| PATCH  | `/users/me` | Required       | Update the authenticated user's display name |
 
 Both endpoints return the user's ID, display name, username,
 and profile image.
@@ -96,11 +108,11 @@ names. It excludes the caller and returns up to 20 profiles in ascending
 username order. Each contains only `id`, `name`, `username` and `image`.
 No matches return `[]`.
 
-Before production, rate-limit searches per authenticated user and per IP,
-return 429 for excess requests, and monitor for sustained account enumeration
-without recording search terms or cookies. The result cap alone cannot stop
-repeated searches. If substring scans become slow, measure query plans and
-evaluate PostgreSQL trigram indexes on both searchable fields.
+Search requests are currently limited to 30 per minute per request address.
+Monitor repeated denials without recording search terms or cookies. The result
+cap alone cannot stop repeated searches. If substring scans become slow,
+measure query plans and evaluate PostgreSQL trigram indexes on both searchable
+fields.
 
 ### Conversation database foundation
 
@@ -114,11 +126,11 @@ membership rows.
 All three routes require a valid Better Auth session. Anonymous, invalid and
 revoked sessions receive 401. The caller always comes from `session.user.id`.
 
-| Request | Success | Other errors |
-| --- | --- | --- |
+| Request                      | Success                   | Other errors                                                                                                                            |
+| ---------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /conversations/direct` | 201 created or 200 reused | 400 invalid body or self, 403 missing or untrusted Origin, 415 wrong media type, 404 missing participant, 409 inconsistent conversation |
-| `GET /conversations` | 200 array, including `[]` | Invalid rows are omitted |
-| `GET /conversations/:id` | 200 for a member | 400 invalid CUID, 404 missing conversation, 403 nonmember, 409 inconsistent conversation for a member |
+| `GET /conversations`         | 200 array, including `[]` | Invalid rows are omitted                                                                                                                |
+| `GET /conversations/:id`     | 200 for a member          | 400 invalid CUID, 404 missing conversation, 403 nonmember, 409 inconsistent conversation for a member                                   |
 
 Send the POST with `Origin` matching `FRONTEND_URL` and `Content-Type: application/json`.
 The body accepts only the other user's ID. Supported IDs are case-sensitive
@@ -167,9 +179,10 @@ ordered by `updatedAt` descending and then `id` ascending. Each row includes at
 most the latest message's sender ID, content, and creation time for its preview.
 Responses exclude internal keys, email, authentication data, and unread counts.
 
-Before production, rate-limit creation and lookups per user and IP, monitor
-repeated denials and invariant failures without logging cookies or private
-content, and define a cleanup policy for orphaned conversations.
+Direct-conversation requests are currently limited to 20 per minute per
+request address. Monitor repeated denials and invariant failures without
+logging cookies or private content, and define a cleanup policy for orphaned
+conversations before a public launch.
 
 ### Text message API
 
@@ -183,7 +196,10 @@ and an `Origin` matching `FRONTEND_URL`. The sender is derived from the session.
 Send exactly these fields:
 
 ```json
-{ "content": "Hello!", "clientMessageId": "550e8400-e29b-41d4-a716-446655440000" }
+{
+  "content": "Hello!",
+  "clientMessageId": "550e8400-e29b-41d4-a716-446655440000"
+}
 ```
 
 Content is trimmed and must contain 1–2,000 Unicode code points and no null
@@ -216,10 +232,10 @@ to messages they sent, while messages from the other participant remain
 until the conversation is deleted. An incomplete direct conversation is
 still rejected by the membership and pair checks.
 
-
-The API and web client store and render plain text.
-Apply production rate limits to message sends and
-history requests before deployment.
+The API and web client store and render plain text. Message sends are limited to
+60 requests per minute per request address. History reads use the default API
+limit of 120 requests per minute. The in-memory limits are for the current
+single backend instance and are not shared across multiple replicas.
 
 ## Real-Time Messaging
 
