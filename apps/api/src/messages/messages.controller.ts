@@ -8,11 +8,13 @@ import type { Response } from 'express';
 import { parseConversationId } from '../conversations/conversation.dto';
 import { parseHistoryCursor, parseSendMessage } from './message.dto';
 import { MessagesService } from './messages.service';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('conversations/:id/messages')
 export class MessagesController {
   constructor(private readonly messages: MessagesService) {}
 
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @Post()
   async send(
     @Session() session: UserSession,

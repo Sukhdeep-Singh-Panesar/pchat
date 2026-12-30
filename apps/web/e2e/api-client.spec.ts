@@ -191,6 +191,7 @@ async function register(request: APIRequestContext, label: string) {
     data: { name: label, username, email: `${username}@example.test`, password: randomUUID() },
   });
   expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
   return {
     username,
     cookie: (await request.storageState()).cookies.map(({ name, value }) => `${name}=${value}`).join("; "),

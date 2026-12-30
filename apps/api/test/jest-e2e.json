@@ -2,7 +2,10 @@
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
   "testEnvironment": "node",
-  "setupFiles": ["<rootDir>/environment.cjs"],
+  "setupFiles": [
+    "<rootDir>/environment.cjs",
+    "<rootDir>/setup-modules.mjs"
+  ],
   "testRegex": ".e2e-spec.ts$",
   "extensionsToTreatAsEsm": [".ts"],
   "moduleNameMapper": {

@@ -7,7 +7,7 @@ import { hashPassword } from 'better-auth/crypto';
 
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
-
+import { nextTestIp } from './test-ip';
 const origin = 'http://localhost:3200';
 
 function registration() {
@@ -42,7 +42,10 @@ describe('Better Auth HTTP routes', () => {
   });
 
   const post = (path: string) => request(app.getHttpServer())
-    .post(`/api/auth/${path}`).set('Origin', origin);
+      .post(`/api/auth/${path}`)
+      .set('Origin', origin)
+      .set('X-Forwarded-For', nextTestIp());
+
   const getSession = () => request(app.getHttpServer()).get('/api/auth/get-session');
 
   describe('GET /users/search', () => {

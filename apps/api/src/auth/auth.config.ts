@@ -5,6 +5,9 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { PrismaService } from '../prisma/prisma.service';
 
 export function createAuth(prisma: PrismaService) {
+    const browserE2eRateLimitIsolation =
+        process.env.PCHAT_E2E === '1' && process.env.NODE_ENV === 'test';
+
     return betterAuth({
         appName: 'PChat',
         baseURL: process.env.BETTER_AUTH_URL,
@@ -13,7 +16,36 @@ export function createAuth(prisma: PrismaService) {
             process.env.FRONTEND_URL!,
         ],
         disabledPaths: ['/update-user'],
+        rateLimit: {
+            // Browser E2E tests run many independent accounts through localhost.
+            // Only the explicitly isolated PCHAT_E2E test server uses this branch;
+            // dedicated API rate-limit tests exercise these exact production limits.
+            enabled: !browserE2eRateLimitIsolation,
+            window: 60,
+            max: 120,
+            customRules: {
+                '/sign-in/email': {
+                    window: 60,
+                    max: 5,
+                },
+                '/sign-up/email': {
+                    window: 60,
+                    max: 5,
+                },
+            },
+        },
         session: { cookieCache: { enabled: false } },
+        advanced: {
+            useSecureCookies: process.env.NODE_ENV === 'production',
+            ipAddress: {
+                // In production the loopback-only API is reached through Nginx,
+                // which must overwrite X-Real-IP. Never trust a browser-supplied
+                // forwarded header directly at the public listener.
+                ipAddressHeaders: process.env.NODE_ENV === 'production'
+                    ? ['x-real-ip']
+                    : ['x-forwarded-for'],
+            },
+        },
         database: prismaAdapter(prisma, {
             provider: 'postgresql',
         }),

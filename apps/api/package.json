@@ -19,14 +19,15 @@
     "test:debug": "node --experimental-vm-modules --inspect-brk node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:db:migrate": "node --require ./test/environment.cjs node_modules/prisma/build/index.js migrate deploy",
-    "test:serve": "node --require ./test/environment.cjs dist/main.js",
-    "postinstall": "prisma skills sync || exit 0"
+    "db:migrate:deploy": "prisma migrate deploy",
+    "test:serve": "node --require ./test/environment.cjs dist/main.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/platform-socket.io": "^12.0.1",
+    "@nestjs/throttler": "6.8.0",
     "@nestjs/websockets": "^12.0.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",

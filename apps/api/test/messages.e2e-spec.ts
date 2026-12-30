@@ -9,6 +9,8 @@ import { ConversationsService } from '../src/conversations/conversations.service
 import { MessagesService } from '../src/messages/messages.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
+import { nextTestIp } from './test-ip';
+
 const origin = 'http://localhost:3200';
 const payload = (content = 'Hello!') => ({ content, clientMessageId: randomUUID() });
 
@@ -22,6 +24,7 @@ describe('Persistent messages', () => {
   async function register() {
     const username = 'messages_' + randomUUID().replaceAll('-', '');
     const response = await http().post('/api/auth/sign-up/email').set('Origin', origin)
+      .set('X-Forwarded-For', nextTestIp())
       .send({ name: 'Messages Test', username, email: `${username}@example.com`, password: randomUUID() })
       .expect(200);
     const cookies: unknown = response.headers['set-cookie'];
@@ -43,8 +46,13 @@ describe('Persistent messages', () => {
   const get = (actor: Actor, id = conversationId) => history(id).set('Cookie', actor.cookie);
 
   async function createPair(a: Actor, b: Actor) {
-    const response = await http().post('/conversations/direct').set('Origin', origin).set('Cookie', a.cookie)
-      .send({ userId: b.id }).expect(201);
+    const response = await http()
+        .post('/conversations/direct')
+        .set('Origin', origin)
+        .set('Cookie', a.cookie)
+        .send({ userId: b.id })
+        .expect(201);
+
     const id: string = response.body.id;
     return id;
   }
