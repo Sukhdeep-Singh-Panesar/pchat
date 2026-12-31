@@ -1,6 +1,8 @@
 # PChat
 
 [![GitHub Actions CI](https://github.com/Sukhdeep-Singh-Panesar/pchat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Sukhdeep-Singh-Panesar/pchat/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Live-Demo-10b981)](https://pchat-live.duckdns.org)
 
 PChat is a deployed full-stack messaging app for private, one-to-one conversations. It combines a responsive chat workspace with persistent message history, authenticated real-time delivery, and a production deployment across Vercel, Google Cloud, and Neon.
 
@@ -13,6 +15,24 @@ PChat is a deployed full-stack messaging app for private, one-to-one conversatio
 - Private direct conversations with persisted text messages, conversation previews, and paginated history.
 - Socket.IO delivery after persistence, safe retries for message sends, and REST refresh on reconnect.
 - Responsive desktop and mobile layouts with light, dark, and system themes.
+
+## Screenshots
+
+### Landing Page
+
+![PChat Landing Page](docs/screenshots/landing.webp)
+
+### Real-Time Messaging
+
+![PChat Dark Mode](docs/screenshots/chat-dark.webp)
+
+### Light Mode
+
+![PChat Light Mode](docs/screenshots/chat-light.webp)
+
+### Authentication
+
+![PChat Sign In](docs/screenshots/sign-in.webp)
 
 ## Architecture
 
@@ -117,3 +137,27 @@ Install dependencies in both apps first. Browser tests start their own frontend 
 - Rate limits and payload limits protect the API and socket handshakes. The in-memory rate limits and socket rooms are scoped to one backend instance.
 - PostgreSQL stores the durable message history. Socket events have no replay guarantee, so the client refreshes from REST on reconnect.
 - The current scope is one-to-one text. Group chat, attachments, presence, read receipts, and end-to-end encryption are outside the current scope. Certificate renewal, backup restoration, and production rollback remain unverified.
+
+
+## Author
+
+**Sukhdeep Singh Panesar**
+
+Applied Computer Science student at the University of Winnipeg,
+interested in full-stack development, backend engineering,
+cloud infrastructure, and artificial intelligence.
+
+- [Portfolio](https://sukhdeep-portfolio-lyart.vercel.app/)
+- [GitHub](https://github.com/Sukhdeep-Singh-Panesar)
+- [LinkedIn](https://www.linkedin.com/in/sukhdeep-singh-panesar)
+- [Email](mailto:sukhdeep.singh.panesar@outlook.com)
+
+## License
+
+This project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
+
+---
+
+Developed and maintained by
+[Sukhdeep Singh Panesar](https://github.com/Sukhdeep-Singh-Panesar).
