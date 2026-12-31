@@ -34,6 +34,7 @@ describe('AppController (e2e)', () => {
         .expect({
           status: 'ok',
           service: 'pchat-api',
+          database: 'ok',
         });
   });
 

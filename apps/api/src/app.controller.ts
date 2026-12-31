@@ -15,9 +15,6 @@ export class AppController {
   @AllowAnonymous()
   @Get('health')
   health() {
-    return {
-      status: 'ok',
-      service: 'pchat-api',
-    };
+    return this.appService.health();
   }
 }

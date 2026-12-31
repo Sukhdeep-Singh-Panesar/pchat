@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
+import { nextTestIp } from './test-ip';
 
 const origin = 'http://localhost:3200';
 const key = (...ids: string[]) => ids.sort().join(':');
@@ -13,14 +14,17 @@ describe('Direct conversations', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   const http = () => request(app.getHttpServer());
-  const post = () => http().post('/conversations/direct');
-  const list = () => http().get('/conversations');
+  const post = () => http()
+      .post('/conversations/direct')
+      .set('X-Forwarded-For', nextTestIp());  const list = () => http().get('/conversations');
   const get = (id: string) => http().get('/conversations/' + id);
 
   async function register() {
     const username = 'u' + randomUUID().replaceAll('-', '');
     const profile = { username, name: 'Test', image: 'https://example.com/test.png' };
-    const response = await http().post('/api/auth/sign-up/email').set('Origin', origin)
+    const response = await http().post('/api/auth/sign-up/email')
+        .set('Origin', origin)
+        .set('X-Forwarded-For', nextTestIp())
       .send({ ...profile, email: username + '@example.com', password: randomUUID() }).expect(200);
     const cookies: unknown = response.headers['set-cookie'];
     if (!Array.isArray(cookies)) throw new Error('Expected cookies');
@@ -40,6 +44,9 @@ describe('Direct conversations', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication({ bodyParser: false });
+
+    app.getHttpAdapter().getInstance().set('trust proxy', 'loopback');
+
     await app.init();
     prisma = app.get(PrismaService);
     [a, b, c] = await Promise.all([register(), register(), register()]);

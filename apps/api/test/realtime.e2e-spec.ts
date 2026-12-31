@@ -10,7 +10,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { ConversationsService } from '../src/conversations/conversations.service';
 import { MessagesService } from '../src/messages/messages.service';
 import { RealtimeGateway } from '../src/realtime/realtime.gateway';
-
+import { nextTestIp } from './test-ip';
 const origin = 'http://localhost:3200';
 
 describe('Realtime messaging', () => {
@@ -28,6 +28,7 @@ describe('Realtime messaging', () => {
         const response = await http()
             .post('/api/auth/sign-up/email')
             .set('Origin', origin)
+            .set('X-Forwarded-For', nextTestIp())
             .send({
                 name: 'Realtime Test',
                 username,

@@ -16,6 +16,7 @@ export default defineConfig({
       command: "npm run test:db:migrate && npm run build && npm run test:serve",
       cwd: path.resolve("../api"),
       url: `${apiOrigin}/health`,
+      env: { PCHAT_E2E: "1", NODE_ENV: "test" },
       reuseExistingServer: false,
       timeout: 120_000,
     },

@@ -6,11 +6,13 @@ import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import type { Response } from 'express';
 import { parseConversationId, parseDirectConversation } from './conversation.dto';
 import { ConversationsService } from './conversations.service';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('conversations')
 export class ConversationsController {
   constructor(private readonly conversations: ConversationsService) {}
 
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('direct')
   async direct(
     @Session() session: UserSession,

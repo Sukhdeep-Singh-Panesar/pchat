@@ -4,11 +4,13 @@ import { isUserId } from '../common/user-id';
 import { parseSearchUsers } from './search-users.dto';
 import { parseUpdateProfile } from './update-profile.dto';
 import { UsersService } from './users.service';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
   @Get('search')
   searchUsers(@Session() session: UserSession, @Query() query: unknown) {
     return this.usersService.searchUsers(session.user.id, parseSearchUsers(query));
