@@ -136,7 +136,7 @@ Install dependencies in both apps first. Browser tests start their own frontend 
 - Production uses HTTPS/WSS, Secure and HttpOnly cookies, trusted-origin checks for mutations and socket handshakes, and non-cacheable API responses. Nginx replaces forwarded IP headers, and NestJS listens on loopback.
 - Rate limits and payload limits protect the API and socket handshakes. The in-memory rate limits and socket rooms are scoped to one backend instance.
 - PostgreSQL stores the durable message history. Socket events have no replay guarantee, so the client refreshes from REST on reconnect.
-- The current scope is one-to-one text. Group chat, attachments, presence, read receipts, and end-to-end encryption are outside the current scope. Certificate renewal, backup restoration, and production rollback remain unverified.
+- The current scope is one-to-one text. Group chat, attachments, presence, read receipts, and end-to-end encryption are outside the current scope. Initial certificate provisioning is complete, though automated renewal, backup restoration, and production rollback procedures remain unverified.
 
 
 ## Author
